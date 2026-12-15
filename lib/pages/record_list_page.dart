@@ -1,28 +1,38 @@
 import 'package:flutter/material.dart';
 
-import '../data/backup_service.dart';
+import '../app_theme.dart';
+import '../data/event_db.dart';
 import '../data/lesson_repository.dart';
 import '../data/record_db.dart';
+import '../data/tag_db.dart';
 import '../models/lesson_record.dart';
+import '../models/record_event.dart';
+import '../models/record_tag.dart';
 import '../widgets/app_card.dart';
-import '../widgets/backup_sheet.dart';
+import '../widgets/event_picker.dart';
 import '../widgets/record_card.dart';
+import '../widgets/tag_editor.dart';
 import 'record_detail_page.dart';
 import 'record_edit_page.dart';
+import 'settings_page.dart';
 
-/// 我的记录：按求课时间倒序的列表、搜索、新增、备份与恢复入口。
+/// 我的记录：按求课时间倒序的列表、搜索、事件/标签筛选、新增、多选批量归属。
 class RecordListPage extends StatefulWidget {
   const RecordListPage({
     super.key,
     required this.repository,
     this.store,
-    this.fileIo,
+    this.tagSource,
+    this.eventSource,
+    this.initialEvent,
     this.clock,
   });
 
   final LessonRepository repository;
   final RecordStore? store;
-  final BackupFileIo? fileIo;
+  final TagSource? tagSource;
+  final EventSource? eventSource;
+  final RecordEvent? initialEvent;
   final DateTime Function()? clock;
 
   @override
@@ -33,11 +43,23 @@ class _RecordListPageState extends State<RecordListPage> {
   final TextEditingController _searchCtrl = TextEditingController();
 
   List<LessonRecord> _records = const <LessonRecord>[];
+  List<RecordTag> _allTags = const <RecordTag>[];
+  List<RecordEvent> _events = const <RecordEvent>[];
+  Set<int> _filterTagIds = <int>{};
+  late EventFilter _eventFilter = widget.initialEvent == null
+      ? const EventFilter.all()
+      : EventFilter.event(widget.initialEvent!.id);
+  bool _showArchivedEvents = false;
+  final Set<int> _selectedIds = <int>{};
   bool _loading = true;
+  bool _busy = false;
   String? _error;
   String _query = '';
 
   RecordStore get _store => widget.store ?? RecordDb.instance;
+  TagSource get _tagSource => widget.tagSource ?? TagDb.instance;
+  EventSource get _eventSource => widget.eventSource ?? EventDb.instance;
+  bool get _selecting => _selectedIds.isNotEmpty;
 
   @override
   void initState() {
@@ -60,9 +82,34 @@ class _RecordListPageState extends State<RecordListPage> {
     }
     try {
       final List<LessonRecord> records = await _store.queryAll();
+      List<RecordTag> tags = _allTags;
+      List<RecordEvent> events = _events;
+      try {
+        tags = await _tagSource.queryAll();
+      } catch (e) {
+        debugPrint('读取标签目录失败：$e');
+      }
+      try {
+        events = await _eventSource.queryAll();
+      } catch (e) {
+        debugPrint('读取事件目录失败：$e');
+      }
       if (!mounted) return;
       setState(() {
         _records = records;
+        _allTags = tags;
+        _events = events;
+        final Set<int> existingTags = tags.map((RecordTag t) => t.id).toSet();
+        _filterTagIds = _filterTagIds.intersection(existingTags);
+        final int? selectedEventId = _eventFilter.eventId;
+        if (!_eventFilter.isAll &&
+            selectedEventId != null &&
+            !events.any((RecordEvent e) => e.id == selectedEventId)) {
+          _eventFilter = const EventFilter.all();
+        }
+        _selectedIds.removeWhere(
+          (int id) => !records.any((LessonRecord r) => r.id == id),
+        );
         _loading = false;
         _error = null;
       });
@@ -76,17 +123,86 @@ class _RecordListPageState extends State<RecordListPage> {
     }
   }
 
-  List<LessonRecord> get _filtered {
+  Map<int, String> get _eventNames => <int, String>{
+        for (final RecordEvent event in _events) event.id: event.name,
+      };
+
+  List<RecordEvent> get _visibleFilterEvents =>
+      visibleEvents(_events, showArchived: _showArchivedEvents);
+
+  List<LessonRecord> _matching({
+    required bool applyEvent,
+    required bool applyTags,
+  }) {
     final String query = _query.trim().toLowerCase();
-    if (query.isEmpty) return _records;
     final int? idQuery = int.tryParse(query);
+    final Set<int> existingEventIds =
+        _events.map((RecordEvent event) => event.id).toSet();
+    final Map<int, String> names = _eventNames;
     return _records.where((LessonRecord record) {
+      if (applyTags && !matchesRecordTags(record.tags, _filterTagIds)) {
+        return false;
+      }
+      if (applyEvent && !_eventFilter.matches(record, existingEventIds)) {
+        return false;
+      }
+      if (query.isEmpty) return true;
       final String name = widget.repository.byId(record.lessonId)?.name ?? '';
+      final String eventName = names[record.eventId] ?? '';
+      final String tagText =
+          record.tags.map((RecordTag tag) => tag.name).join(' ');
       return (idQuery != null && record.lessonId == idQuery) ||
           name.toLowerCase().contains(query) ||
+          eventName.toLowerCase().contains(query) ||
+          tagText.toLowerCase().contains(query) ||
           record.question.toLowerCase().contains(query) ||
           record.note.toLowerCase().contains(query);
     }).toList(growable: false);
+  }
+
+  List<LessonRecord> get _filtered =>
+      _matching(applyEvent: true, applyTags: true);
+
+  int _eventCount(String key) {
+    final List<LessonRecord> base = _matching(
+      applyEvent: false,
+      applyTags: true,
+    );
+    final Set<int> existingEventIds =
+        _events.map((RecordEvent event) => event.id).toSet();
+    if (key == 'unassigned') {
+      return base
+          .where((LessonRecord record) =>
+              record.eventId == null ||
+              !existingEventIds.contains(record.eventId))
+          .length;
+    }
+    if (key == 'all') return base.length;
+    final int? id = int.tryParse(key);
+    return base.where((LessonRecord record) => record.eventId == id).length;
+  }
+
+  String get _eventFilterLabel {
+    if (_eventFilter.isAll) return '全部事件';
+    if (_eventFilter.eventId == null) return '无事件';
+    final int id = _eventFilter.eventId!;
+    final String? name = _eventNames[id];
+    return name ?? '已归档事件';
+  }
+
+  Future<void> _openSettings() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => SettingsPage(
+          repository: widget.repository,
+          store: widget.store,
+          tagSource: widget.tagSource,
+          eventSource: widget.eventSource,
+          clock: widget.clock,
+        ),
+      ),
+    );
+    if (mounted) await _load(showLoading: false);
   }
 
   Future<void> _openEditor() async {
@@ -95,6 +211,8 @@ class _RecordListPageState extends State<RecordListPage> {
         builder: (_) => RecordEditPage(
           repository: widget.repository,
           store: _store,
+          tagSource: widget.tagSource,
+          eventSource: widget.eventSource,
           clock: widget.clock,
         ),
       ),
@@ -109,6 +227,8 @@ class _RecordListPageState extends State<RecordListPage> {
           record: record,
           repository: widget.repository,
           store: _store,
+          tagSource: widget.tagSource,
+          eventSource: widget.eventSource,
           clock: widget.clock,
         ),
       ),
@@ -116,20 +236,154 @@ class _RecordListPageState extends State<RecordListPage> {
     if (mounted) await _load(showLoading: false);
   }
 
-  Future<void> _openBackup() async {
-    final bool? restored = await showBackupSheet(
+  Future<void> _pickFilterTags() async {
+    await showTagPicker(
       context,
-      store: _store,
-      fileIo: widget.fileIo,
-      clock: widget.clock,
+      source: _tagSource,
+      selected: _allTags
+          .where((RecordTag tag) => _filterTagIds.contains(tag.id))
+          .toList(),
+      title: '按标签筛选',
+      onChanged: (List<RecordTag> selected) {
+        if (!mounted) return;
+        setState(() {
+          _filterTagIds = selected.map((RecordTag tag) => tag.id).toSet();
+        });
+      },
     );
-    if (!mounted) return;
-    if (restored == true) {
+    if (mounted) await _load(showLoading: false);
+  }
+
+  Future<void> _onEventMenu(String value) async {
+    if (value == 'archived') {
+      setState(() => _showArchivedEvents = !_showArchivedEvents);
+      return;
+    }
+    if (value == 'manage') {
+      await _openSettings();
+      return;
+    }
+    setState(() {
+      if (value == 'all') {
+        _eventFilter = const EventFilter.all();
+      } else if (value == 'unassigned') {
+        _eventFilter = const EventFilter.unassigned();
+      } else {
+        final int? id = int.tryParse(value);
+        if (id != null) _eventFilter = EventFilter.event(id);
+      }
+    });
+  }
+
+  void _clearFilters() {
+    setState(() {
+      _filterTagIds = <int>{};
+      _eventFilter = const EventFilter.all();
+    });
+  }
+
+  void _toggleSelect(LessonRecord record) {
+    final int? id = record.id;
+    if (id == null) return;
+    setState(() {
+      if (!_selectedIds.remove(id)) _selectedIds.add(id);
+    });
+  }
+
+  void _enterSelect(LessonRecord record) {
+    final int? id = record.id;
+    if (id == null) return;
+    setState(() => _selectedIds.add(id));
+  }
+
+  void _exitSelect() {
+    setState(_selectedIds.clear);
+  }
+
+  void _selectAll() {
+    final List<LessonRecord> visible = _filtered;
+    final Set<int> visibleIds = visible
+        .map((LessonRecord record) => record.id)
+        .whereType<int>()
+        .toSet();
+    setState(() {
+      if (visibleIds.isNotEmpty && _selectedIds.containsAll(visibleIds)) {
+        _selectedIds.clear();
+      } else {
+        _selectedIds
+          ..clear()
+          ..addAll(visibleIds);
+      }
+    });
+  }
+
+  Future<void> _assignEvent() async {
+    if (_busy) return;
+    final List<int> ids = _selectedIds.toList();
+    final EventSelection? selection =
+        await showEventPicker(context, _eventSource);
+    if (selection == null || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      final int changed =
+          await _eventSource.assignRecords(ids, selection.event?.id);
+      if (!mounted) return;
+      _exitSelect();
+      await _load(showLoading: false);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(
+          selection.event == null
+              ? '已将 $changed 条记录设为无事件'
+              : '已将 $changed 条记录归入「${selection.event!.name}」',
+        ),
+      ));
+    } catch (e) {
+      debugPrint('批量归属事件失败：$e');
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('归属失败，请稍后重试')),
+      );
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _assignTags() async {
+    if (_busy) return;
+    final List<int> ids = _selectedIds.toList();
+    final List<LessonRecord> targets = _records
+        .where((LessonRecord record) =>
+            record.id != null && ids.contains(record.id))
+        .toList();
+    final TagBatchChange? change = await showTagBatchEditor(
+      context,
+      source: _tagSource,
+      targets: targets,
+    );
+    if (change == null || change.isEmpty || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      final int changed = await _store.applyTags(
+        ids,
+        add: change.add,
+        remove: change.remove,
+      );
+      if (!mounted) return;
+      _exitSelect();
       await _load(showLoading: false);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('备份已恢复，记录列表已刷新。')),
+        SnackBar(content: Text('已更新 $changed 条记录的标签')),
       );
+    } catch (e) {
+      debugPrint('批量更新标签失败：$e');
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('标签更新失败，请稍后重试')),
+      );
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
   }
 
@@ -177,49 +431,50 @@ class _RecordListPageState extends State<RecordListPage> {
     if (_records.isEmpty) {
       return _refreshableEmpty(
         Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              Icon(Icons.article_outlined, size: 44, color: colors.outline),
-              const SizedBox(height: 12),
-              Text(
-                '还没有记录',
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w600,
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Icon(Icons.article_outlined, size: 44, color: colors.outline),
+                const SizedBox(height: 12),
+                Text(
+                  '还没有记录',
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                '点击右下角的 + 新增一条求课记录。',
-                textAlign: TextAlign.center,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: colors.onSurfaceVariant,
+                const SizedBox(height: 6),
+                Text(
+                  '点击右下角的 + 新增一条求课记录。',
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
-      ),
       );
     }
     final List<LessonRecord> filtered = _filtered;
     if (filtered.isEmpty) {
       return _refreshableEmpty(
         Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Text(
-            '没有找到匹配的记录',
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: colors.onSurfaceVariant,
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Text(
+              '没有找到匹配的记录',
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
             ),
           ),
         ),
-      ),
       );
     }
+    final Map<int, String> names = _eventNames;
     return RefreshIndicator(
       onRefresh: () => _load(showLoading: false),
       child: ListView.separated(
@@ -228,13 +483,187 @@ class _RecordListPageState extends State<RecordListPage> {
         separatorBuilder: (_, _) => const SizedBox(height: 10),
         itemBuilder: (BuildContext context, int index) {
           final LessonRecord record = filtered[index];
+          final int? eventId = record.eventId;
           return RecordCard(
             key: ValueKey<String>('record-${record.id}'),
             record: record,
             lesson: widget.repository.byId(record.lessonId),
-            onTap: () => _openDetail(record),
+            eventName: eventId == null ? null : names[eventId],
+            selected: record.id != null && _selectedIds.contains(record.id),
+            onTap: () =>
+                _selecting ? _toggleSelect(record) : _openDetail(record),
+            onLongPress: _selecting ? null : () => _enterSelect(record),
           );
         },
+      ),
+    );
+  }
+
+  Widget _filterBar(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final ColorScheme colors = theme.colorScheme;
+    final List<RecordEvent> events = _visibleFilterEvents;
+    final bool hasFilter = !_eventFilter.isAll || _filterTagIds.isNotEmpty;
+    final TextStyle chipStyle = theme.textTheme.labelMedium?.copyWith(
+          color: colors.onSurface,
+          fontWeight: FontWeight.w500,
+        ) ??
+        const TextStyle(fontSize: 12);
+    Widget chip(Widget child) => Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+          decoration: BoxDecoration(
+            color: LingkeSurface.block(colors),
+            borderRadius: BorderRadius.circular(99),
+          ),
+          child: child,
+        );
+
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+      child: Row(
+        children: <Widget>[
+          PopupMenuButton<String>(
+            key: const ValueKey<String>('event-filter'),
+            tooltip: '筛选事件',
+            onSelected: _onEventMenu,
+            itemBuilder: (BuildContext context) => <PopupMenuEntry<String>>[
+              _eventMenuItem('all', '全部事件', _eventCount('all')),
+              _eventMenuItem(
+                'unassigned',
+                '无事件',
+                _eventCount('unassigned'),
+              ),
+              for (final RecordEvent event in events)
+                _eventMenuItem('${event.id}', event.name, _eventCount('${event.id}')),
+              const PopupMenuDivider(),
+              CheckedPopupMenuItem<String>(
+                value: 'archived',
+                checked: _showArchivedEvents,
+                child: const Text('显示已归档'),
+              ),
+              const PopupMenuItem<String>(
+                value: 'manage',
+                child: Text('管理事件'),
+              ),
+            ],
+            child: chip(Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Icon(Icons.event_outlined, size: 16, color: colors.primary),
+                const SizedBox(width: 5),
+                Text(_eventFilterLabel, style: chipStyle),
+                const SizedBox(width: 2),
+                Icon(
+                  Icons.arrow_drop_down,
+                  size: 18,
+                  color: colors.onSurfaceVariant,
+                ),
+              ],
+            )),
+          ),
+          const SizedBox(width: 8),
+          GestureDetector(
+            key: const ValueKey<String>('tag-filter'),
+            onTap: _pickFilterTags,
+            child: chip(Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Icon(Icons.label_outline, size: 16, color: colors.primary),
+                const SizedBox(width: 5),
+                Text(
+                  _filterTagIds.isEmpty
+                      ? '标签筛选'
+                      : '标签筛选 (${_filterTagIds.length})',
+                  style: chipStyle,
+                ),
+                const SizedBox(width: 2),
+                Icon(
+                  Icons.arrow_drop_down,
+                  size: 18,
+                  color: colors.onSurfaceVariant,
+                ),
+              ],
+            )),
+          ),
+          if (hasFilter) ...<Widget>[
+            const SizedBox(width: 8),
+            GestureDetector(
+              key: const ValueKey<String>('clear-filters'),
+              onTap: _clearFilters,
+              child: chip(Text(
+                '清空筛选',
+                style: chipStyle.copyWith(color: colors.primary),
+              )),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  PopupMenuItem<String> _eventMenuItem(String value, String label, int count) {
+    return PopupMenuItem<String>(
+      value: value,
+      child: SizedBox(
+        width: 220,
+        child: Row(
+          children: <Widget>[
+            Expanded(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Text(
+              '$count 条',
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                fontSize: 12,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _selectionBar(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    return Container(
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surface,
+        border: Border(
+          top: BorderSide(color: theme.dividerColor, width: 0.5),
+        ),
+      ),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          child: Row(
+            children: <Widget>[
+              Expanded(
+                child: TextButton.icon(
+                  key: const ValueKey<String>('batch-event'),
+                  onPressed: _busy ? null : _assignEvent,
+                  icon: const Icon(Icons.event_outlined, size: 19),
+                  label: const Text('归属事件'),
+                ),
+              ),
+              Expanded(
+                child: TextButton.icon(
+                  key: const ValueKey<String>('batch-tags'),
+                  onPressed: _busy ? null : _assignTags,
+                  icon: const Icon(Icons.label_outline, size: 19),
+                  label: const Text('标签'),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -242,31 +671,41 @@ class _RecordListPageState extends State<RecordListPage> {
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
+    final List<LessonRecord> filtered = _filtered;
+    final Set<int> visibleIds = filtered
+        .map((LessonRecord record) => record.id)
+        .whereType<int>()
+        .toSet();
+    final bool allSelected = visibleIds.isNotEmpty &&
+        visibleIds.every(_selectedIds.contains);
     return Scaffold(
       appBar: AppBar(
-        title: const Text('我的记录'),
+        leading: _selecting
+            ? IconButton(
+                key: const ValueKey<String>('exit-selection'),
+                tooltip: '退出多选',
+                onPressed: _exitSelect,
+                icon: const Icon(Icons.close),
+              )
+            : null,
+        title: Text(_selecting ? '已选 ${_selectedIds.length} 条' : '我的记录'),
         actions: <Widget>[
-          PopupMenuButton<String>(
-            key: const ValueKey<String>('records-menu'),
-            tooltip: '操作',
-            icon: const Icon(Icons.more_vert),
-            onSelected: (String value) {
-              if (value == 'backup') _openBackup();
-            },
-            itemBuilder: (BuildContext context) => const <PopupMenuEntry<String>>[
-              PopupMenuItem<String>(
-                value: 'backup',
-                child: ListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  leading: Icon(Icons.backup_outlined),
-                  title: Text('备份与恢复'),
-                ),
-              ),
-            ],
-          ),
+          if (_selecting)
+            TextButton(
+              key: const ValueKey<String>('select-all-visible'),
+              onPressed: filtered.isEmpty ? null : _selectAll,
+              child: Text(allSelected ? '取消全选' : '全选'),
+            )
+          else
+            IconButton(
+              key: const ValueKey<String>('open-settings'),
+              tooltip: '设置',
+              onPressed: _openSettings,
+              icon: const Icon(Icons.settings_outlined),
+            ),
         ],
       ),
+      bottomNavigationBar: _selecting ? _selectionBar(context) : null,
       body: Column(
         children: <Widget>[
           Padding(
@@ -292,15 +731,18 @@ class _RecordListPageState extends State<RecordListPage> {
               onChanged: (String value) => setState(() => _query = value),
             ),
           ),
+          if (!_selecting) _filterBar(context),
           Expanded(child: _body(context)),
         ],
       ),
-      floatingActionButton: FloatingActionButton(
-        key: const ValueKey<String>('add-record'),
-        tooltip: '新增记录',
-        onPressed: _openEditor,
-        child: const Icon(Icons.add),
-      ),
+      floatingActionButton: _selecting
+          ? null
+          : FloatingActionButton(
+              key: const ValueKey<String>('add-record'),
+              tooltip: '新增记录',
+              onPressed: _openEditor,
+              child: const Icon(Icons.add),
+            ),
       backgroundColor: theme.colorScheme.surface,
     );
   }

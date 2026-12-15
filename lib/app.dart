@@ -4,8 +4,10 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'app_theme.dart';
 import 'data/backup_service.dart';
+import 'data/event_db.dart';
 import 'data/lesson_repository.dart';
 import 'data/record_db.dart';
+import 'models/record_tag.dart';
 import 'pages/main_page.dart';
 
 class LingkeApp extends StatelessWidget {
@@ -13,12 +15,16 @@ class LingkeApp extends StatelessWidget {
     super.key,
     required this.repository,
     this.store,
+    this.tagSource,
+    this.eventSource,
     this.fileIo,
     this.clock,
   });
 
   final LessonRepository repository;
   final RecordStore? store;
+  final TagSource? tagSource;
+  final EventSource? eventSource;
   final BackupFileIo? fileIo;
   final DateTime Function()? clock;
 
@@ -55,6 +61,8 @@ class LingkeApp extends StatelessWidget {
       home: MainPage(
         repository: repository,
         store: store,
+        tagSource: tagSource,
+        eventSource: eventSource,
         fileIo: fileIo,
         clock: clock,
       ),

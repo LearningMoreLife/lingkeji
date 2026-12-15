@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 交给 FileProvider 的路径白名单。
+     更新包下在 path_provider 的「应用支持目录」里，安卓上就是 getFilesDir()，
+     所以只放 files-path 和 cache-path 两个根；provider 本身 exported=false，
+     没被我们显式交给谁之前，谁也读不到。 -->
+<paths>
+    <files-path name="files" path="." />
+    <cache-path name="cache" path="." />
+</paths>

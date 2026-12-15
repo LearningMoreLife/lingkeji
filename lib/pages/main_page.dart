@@ -1,8 +1,15 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../data/backup_service.dart';
+import '../data/event_db.dart';
 import '../data/lesson_repository.dart';
 import '../data/record_db.dart';
+import '../models/record_tag.dart';
+import '../update/app_update_config.dart';
+import '../update/app_update_service.dart';
+import '../update/app_update_ui.dart';
 import 'lesson_lookup_page.dart';
 import 'record_list_page.dart';
 
@@ -12,12 +19,16 @@ class MainPage extends StatefulWidget {
     super.key,
     required this.repository,
     this.store,
+    this.tagSource,
+    this.eventSource,
     this.fileIo,
     this.clock,
   });
 
   final LessonRepository repository;
   final RecordStore? store;
+  final TagSource? tagSource;
+  final EventSource? eventSource;
   final BackupFileIo? fileIo;
   final DateTime Function()? clock;
 
@@ -25,8 +36,39 @@ class MainPage extends StatefulWidget {
   State<MainPage> createState() => _MainPageState();
 }
 
-class _MainPageState extends State<MainPage> {
+class _MainPageState extends State<MainPage> with WidgetsBindingObserver {
   int _index = 0;
+  Timer? _updateTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _scheduleUpdateWork();
+  }
+
+  @override
+  void dispose() {
+    _updateTimer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed || !mounted) return;
+    promptPendingInstall(context);
+  }
+
+  void _scheduleUpdateWork() {
+    if (UpdateService.instance.isTestEnvironment) return;
+    _updateTimer = Timer(kStartupCheckDelay, () async {
+      if (!mounted) return;
+      await promptPendingInstall(context);
+      if (!mounted) return;
+      await autoCheckForUpdate(context);
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -37,7 +79,8 @@ class _MainPageState extends State<MainPage> {
           RecordListPage(
             repository: widget.repository,
             store: widget.store,
-            fileIo: widget.fileIo,
+            tagSource: widget.tagSource,
+            eventSource: widget.eventSource,
             clock: widget.clock,
           ),
           LessonLookupPage(repository: widget.repository),

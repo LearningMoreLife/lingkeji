@@ -1,4 +1,7 @@
+import 'record_tag.dart';
 import 'verification_status.dart';
+
+const Object _unsetEventId = Object();
 
 /// 一条求课记录。
 class LessonRecord {
@@ -9,6 +12,8 @@ class LessonRecord {
     required this.divinedAt,
     this.verification = VerificationStatus.pending,
     this.note = '',
+    this.eventId,
+    this.tags = const <RecordTag>[],
     required this.createdAt,
     required this.updatedAt,
   });
@@ -31,6 +36,12 @@ class LessonRecord {
   /// 个人备注，可为空。
   final String note;
 
+  /// 所属事件；无事件为 null。删除事件不会删除记录。
+  final int? eventId;
+
+  /// 来自关联表，不属于记录表字段；编辑保存时随记录一起提交。
+  final List<RecordTag> tags;
+
   final DateTime createdAt;
   final DateTime updatedAt;
 
@@ -41,6 +52,8 @@ class LessonRecord {
     DateTime? divinedAt,
     VerificationStatus? verification,
     String? note,
+    Object? eventId = _unsetEventId,
+    List<RecordTag>? tags,
     DateTime? createdAt,
     DateTime? updatedAt,
   }) {
@@ -51,10 +64,19 @@ class LessonRecord {
       divinedAt: divinedAt ?? this.divinedAt,
       verification: verification ?? this.verification,
       note: note ?? this.note,
+      eventId: identical(eventId, _unsetEventId)
+          ? this.eventId
+          : eventId as int?,
+      tags: tags ?? this.tags,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
     );
   }
+
+  LessonRecord withTags(List<RecordTag> tags) =>
+      copyWith(tags: uniqueTags(tags));
+
+  LessonRecord withEventId(int? eventId) => copyWith(eventId: eventId);
 
   /// 写入 SQLite 的列映射。
   Map<String, Object?> toDbMap({bool includeId = false}) {
@@ -65,6 +87,7 @@ class LessonRecord {
       'divined_at': divinedAt.millisecondsSinceEpoch,
       'verification': verification.code,
       'note': note,
+      'event_id': eventId,
       'created_at': createdAt.millisecondsSinceEpoch,
       'updated_at': updatedAt.millisecondsSinceEpoch,
     };
@@ -79,6 +102,7 @@ class LessonRecord {
       return 0;
     }
 
+    final Object? rawEventId = map['event_id'];
     return LessonRecord(
       id: map['id'] == null ? null : readInt('id'),
       lessonId: readInt('lesson_id'),
@@ -86,6 +110,7 @@ class LessonRecord {
       divinedAt: DateTime.fromMillisecondsSinceEpoch(readInt('divined_at')),
       verification: VerificationStatus.fromCode(map['verification']),
       note: (map['note'] as String?) ?? '',
+      eventId: rawEventId == null ? null : readInt('event_id'),
       createdAt: DateTime.fromMillisecondsSinceEpoch(readInt('created_at')),
       updatedAt: DateTime.fromMillisecondsSinceEpoch(readInt('updated_at')),
     );

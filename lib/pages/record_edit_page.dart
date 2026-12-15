@@ -2,16 +2,20 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../app_theme.dart';
+import '../data/event_db.dart';
 import '../data/lesson_repository.dart';
 import '../data/record_db.dart';
 import '../models/coin_pattern.dart';
 import '../models/lesson.dart';
 import '../models/lesson_record.dart';
+import '../models/record_tag.dart';
 import '../models/verification_status.dart';
 import '../utils/date_time_format.dart';
 import '../widgets/app_card.dart';
 import '../widgets/coin_pattern_input.dart';
+import '../widgets/event_picker.dart';
 import '../widgets/lesson_preview_card.dart';
+import '../widgets/tag_editor.dart';
 import '../widgets/verification_selector.dart';
 
 enum _InputMode { lessonId, pattern }
@@ -24,12 +28,16 @@ class RecordEditPage extends StatefulWidget {
     super.key,
     required this.repository,
     this.store,
+    this.tagSource,
+    this.eventSource,
     this.initial,
     this.clock,
   });
 
   final LessonRepository repository;
   final RecordStore? store;
+  final TagSource? tagSource;
+  final EventSource? eventSource;
   final LessonRecord? initial;
   final DateTime Function()? clock;
 
@@ -49,6 +57,8 @@ class _RecordEditPageState extends State<RecordEditPage> {
   bool _showValidation = false;
   late DateTime _divinedAt;
   late VerificationStatus _verification;
+  int? _eventId;
+  List<RecordTag> _tags = <RecordTag>[];
   bool _saving = false;
 
   bool get _isEditing => widget.initial != null;
@@ -67,6 +77,8 @@ class _RecordEditPageState extends State<RecordEditPage> {
         TextEditingController(text: initial == null ? '' : '${initial.lessonId}');
     _divinedAt = initial?.divinedAt ?? _now();
     _verification = initial?.verification ?? VerificationStatus.pending;
+    _eventId = initial?.eventId;
+    _tags = List<RecordTag>.of(initial?.tags ?? const <RecordTag>[]);
     if (initial != null) {
       final Lesson? lesson = widget.repository.byId(initial.lessonId);
       _lessonId = lesson?.id;
@@ -197,6 +209,8 @@ class _RecordEditPageState extends State<RecordEditPage> {
             divinedAt: _divinedAt,
             verification: _verification,
             note: _noteCtrl.text,
+            eventId: _eventId,
+            tags: _tags,
             createdAt: now,
             updatedAt: now,
           ),
@@ -209,6 +223,8 @@ class _RecordEditPageState extends State<RecordEditPage> {
             divinedAt: _divinedAt,
             verification: _verification,
             note: _noteCtrl.text,
+            eventId: _eventId,
+            tags: _tags,
             updatedAt: now,
           ),
         );
@@ -388,6 +404,26 @@ class _RecordEditPageState extends State<RecordEditPage> {
                   value: _verification,
                   onChanged: (VerificationStatus next) =>
                       setState(() => _verification = next),
+                ),
+              ),
+              const SizedBox(height: 12),
+              EventField(
+                source: widget.eventSource ?? EventDb.instance,
+                eventId: _eventId,
+                onChanged: (int? value) => setState(() => _eventId = value),
+                compact: true,
+                enabled: !_saving,
+              ),
+              const SizedBox(height: 12),
+              lingkeLabeledField(
+                context,
+                '标签',
+                TagEditor(
+                  tags: _tags,
+                  source: widget.tagSource,
+                  enabled: !_saving,
+                  onChanged: (List<RecordTag> value) =>
+                      setState(() => _tags = value),
                 ),
               ),
               const SizedBox(height: 12),

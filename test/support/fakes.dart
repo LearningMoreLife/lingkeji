@@ -1,6 +1,9 @@
 import 'package:guanyin_lingke/data/backup_service.dart';
+import 'package:guanyin_lingke/data/event_db.dart';
 import 'package:guanyin_lingke/data/record_db.dart';
 import 'package:guanyin_lingke/models/lesson_record.dart';
+import 'package:guanyin_lingke/models/record_event.dart';
+import 'package:guanyin_lingke/models/record_tag.dart';
 import 'package:guanyin_lingke/models/verification_status.dart';
 
 /// 内存记录源：widget 测试不需要 SQLite 插件。
@@ -86,6 +89,53 @@ class InMemoryRecordStore implements RecordStore {
   }
 
   @override
+  Future<int> deleteByIds(List<int> ids) async {
+    if (failDelete) throw StateError('delete failed');
+    final Set<int> targets = ids.toSet();
+    final int before = records.length;
+    records.removeWhere((LessonRecord r) => targets.contains(r.id));
+    return before - records.length;
+  }
+
+  @override
+  Future<int> applyTags(
+    List<int> recordIds, {
+    List<RecordTag>? add,
+    List<RecordTag>? remove,
+  }) async {
+    final Set<int> ids = recordIds.toSet();
+    final Set<int> addIds =
+        (add ?? const <RecordTag>[]).map((RecordTag t) => t.id).toSet();
+    final Set<int> removeIds =
+        (remove ?? const <RecordTag>[]).map((RecordTag t) => t.id).toSet();
+    addIds.removeAll(removeIds);
+    int changed = 0;
+    for (int i = 0; i < records.length; i++) {
+      final LessonRecord record = records[i];
+      if (record.id == null || !ids.contains(record.id)) continue;
+      final Map<int, RecordTag> next = <int, RecordTag>{
+        for (final RecordTag tag in record.tags) tag.id: tag,
+      };
+      final int before = next.length;
+      bool touched = false;
+      for (final int id in removeIds) {
+        if (next.remove(id) != null) touched = true;
+      }
+      for (final RecordTag tag in add ?? const <RecordTag>[]) {
+        if (addIds.contains(tag.id) && next[tag.id] == null) {
+          next[tag.id] = tag;
+          touched = true;
+        }
+      }
+      if (touched || next.length != before) {
+        records[i] = record.withTags(next.values.toList());
+        changed++;
+      }
+    }
+    return changed;
+  }
+
+  @override
   Future<int> count() async {
     if (failCount) throw StateError('count failed');
     return records.length;
@@ -105,6 +155,138 @@ class InMemoryRecordStore implements RecordStore {
       (int value, LessonRecord r) => (r.id ?? 0) > value ? (r.id ?? 0) : value,
     );
     if (maxId >= _nextId) _nextId = maxId + 1;
+  }
+}
+
+/// 内存标签目录：页面测试不碰 sqflite。
+class InMemoryTagSource implements TagSource {
+  final List<RecordTag> tags = <RecordTag>[];
+  int _nextId = 1;
+
+  InMemoryTagSource([Iterable<RecordTag> initial = const <RecordTag>[]]) {
+    for (final RecordTag tag in initial) {
+      tags.add(tag);
+      if (tag.id >= _nextId) _nextId = tag.id + 1;
+    }
+  }
+
+  @override
+  Future<List<RecordTag>> queryAll() async {
+    final List<RecordTag> sorted = List<RecordTag>.of(tags)
+      ..sort((RecordTag a, RecordTag b) {
+        final int byName = a.name.compareTo(b.name);
+        return byName != 0 ? byName : a.id.compareTo(b.id);
+      });
+    return sorted;
+  }
+
+  @override
+  Future<RecordTag> create(String name) async {
+    final String parsed = parseTagName(name);
+    for (final RecordTag tag in tags) {
+      if (tag.name == parsed) return tag;
+    }
+    final RecordTag created = RecordTag(id: _nextId++, name: parsed);
+    tags.add(created);
+    return created;
+  }
+
+  @override
+  Future<void> rename(int id, String name) async {
+    final String parsed = parseTagName(name);
+    if (tags.any((RecordTag tag) => tag.name == parsed && tag.id != id)) {
+      throw const FormatException('已有同名标签，请换个名称');
+    }
+    final int index = tags.indexWhere((RecordTag tag) => tag.id == id);
+    if (index >= 0) tags[index] = RecordTag(id: id, name: parsed);
+  }
+
+  @override
+  Future<void> delete(int id) async {
+    tags.removeWhere((RecordTag tag) => tag.id == id);
+  }
+}
+
+/// 内存事件目录；归属批量写入直接改内存记录源。
+class InMemoryEventSource implements EventSource {
+  InMemoryEventSource(this.records);
+
+  final InMemoryRecordStore records;
+  final List<RecordEvent> events = <RecordEvent>[];
+  int _nextId = 1;
+
+  InMemoryEventSource.withEvents(
+    this.records,
+    Iterable<RecordEvent> initial,
+  ) {
+    for (final RecordEvent event in initial) {
+      events.add(event);
+      if (event.id >= _nextId) _nextId = event.id + 1;
+    }
+  }
+
+  @override
+  Future<List<RecordEvent>> queryAll() async {
+    final List<RecordEvent> sorted = List<RecordEvent>.of(events)
+      ..sort((RecordEvent a, RecordEvent b) {
+        final int byTime = b.createdAt.compareTo(a.createdAt);
+        return byTime != 0 ? byTime : b.id.compareTo(a.id);
+      });
+    return sorted;
+  }
+
+  @override
+  Future<RecordEvent?> queryById(int id) async {
+    for (final RecordEvent event in events) {
+      if (event.id == id) return event;
+    }
+    return null;
+  }
+
+  @override
+  Future<RecordEvent> insert({
+    required String name,
+    String? description,
+  }) async {
+    final String parsed = validateEventName(name);
+    final RecordEvent event = RecordEvent(
+      id: _nextId++,
+      name: parsed,
+      description: description?.trim(),
+      createdAt: DateTime.now(),
+    );
+    events.add(event);
+    return event;
+  }
+
+  @override
+  Future<void> update(RecordEvent event) async {
+    final int index = events.indexWhere((RecordEvent e) => e.id == event.id);
+    if (index >= 0) events[index] = event;
+  }
+
+  @override
+  Future<void> delete(int id) async {
+    events.removeWhere((RecordEvent event) => event.id == id);
+    for (int i = 0; i < records.records.length; i++) {
+      if (records.records[i].eventId == id) {
+        records.records[i] = withRecordEvent(records.records[i], null);
+      }
+    }
+  }
+
+  @override
+  Future<int> assignRecords(List<int> recordIds, int? eventId) async {
+    final Set<int> ids = recordIds.toSet();
+    int changed = 0;
+    for (int i = 0; i < records.records.length; i++) {
+      final LessonRecord record = records.records[i];
+      if (record.id != null && ids.contains(record.id)) {
+        records.records[i] = withRecordEvent(record, eventId);
+        changed++;
+      }
+    }
+    return changed;
   }
 }
 

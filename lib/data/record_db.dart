@@ -3,7 +3,10 @@ import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
 import '../models/lesson_record.dart';
+import '../models/record_tag.dart';
 import '../models/verification_status.dart';
+import 'event_db.dart';
+import 'tag_storage.dart';
 
 /// 记录读写能力。抽象出来是为了在测试中替换内存实现，运行时唯一实现是 [RecordDb]。
 abstract class RecordStore {
@@ -23,13 +26,24 @@ abstract class RecordStore {
 
   Future<int> delete(int id);
 
+  Future<int> deleteByIds(List<int> ids);
+
+  /// 多选批量改标签：加、去在同一个事务里完成，返回实际有变化的记录数。
+  Future<int> applyTags(
+    List<int> recordIds, {
+    List<RecordTag>? add,
+    List<RecordTag>? remove,
+  });
+
   Future<int> count();
 
   /// 覆盖恢复：在一个事务中清空旧记录并写入全部备份记录，失败整体回滚。
   Future<void> replaceAll(List<LessonRecord> records);
 }
 
-/// 本应用的 SQLite 数据库：`guanyin_lingke.db`，初始版本 1，只有一张记录表。
+/// 本应用的 SQLite 数据库：`guanyin_lingke.db`。
+///
+/// v1 只有 `lesson_record`；v2 增加标签、事件、设置表与记录的事件归属列。
 class RecordDb implements RecordStore {
   RecordDb._({this._factory, this._pathOverride});
 
@@ -47,7 +61,7 @@ class RecordDb implements RecordStore {
   }
 
   static const String dbName = 'guanyin_lingke.db';
-  static const int dbVersion = 1;
+  static const int dbVersion = 2;
   static const String tableName = 'lesson_record';
 
   static const String createTableSql = '''
@@ -68,7 +82,9 @@ CREATE TABLE $tableName (
 
     created_at INTEGER NOT NULL,
 
-    updated_at INTEGER NOT NULL
+    updated_at INTEGER NOT NULL,
+
+    event_id INTEGER
 )''';
 
   static const String createTimeIndexSql =
@@ -77,7 +93,16 @@ CREATE TABLE $tableName (
   static const String createLessonIndexSql =
       'CREATE INDEX idx_record_lesson ON $tableName(lesson_id)';
 
+  static const String _createSettingsSql = '''
+CREATE TABLE app_setting (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+)''';
+
   Database? _database;
+
+  /// 给其它 DAO（标签、事件、设置、整份备份）复用的同一个连接。
+  Future<Database> get database => _db;
 
   Future<Database> get _db async {
     final Database? opened = _database;
@@ -98,11 +123,35 @@ CREATE TABLE $tableName (
         await db.execute(createTableSql);
         await db.execute(createTimeIndexSql);
         await db.execute(createLessonIndexSql);
+        await db.execute(_createSettingsSql);
+        await createTagTables(db);
+        await createEventTable(db);
+      },
+      onUpgrade: (Database db, int oldVersion, int newVersion) async {
+        if (oldVersion < 2) {
+          await db.execute(
+            'ALTER TABLE $tableName ADD COLUMN event_id INTEGER',
+          );
+          await db.execute(_createSettingsSql);
+          await createTagTables(db);
+          await createEventTable(db);
+        }
       },
     );
     final Database db = await factory.openDatabase(path, options: options);
     _database = db;
     return db;
+  }
+
+  Future<List<LessonRecord>> _attachTags(
+    DatabaseExecutor db,
+    List<Map<String, Object?>> rows,
+  ) async {
+    final Map<int, List<RecordTag>> tags = await readRecordTags(db);
+    return rows.map((Map<String, Object?> row) {
+      final LessonRecord record = LessonRecord.fromDbMap(row);
+      return record.withTags(tags[record.id] ?? const <RecordTag>[]);
+    }).toList(growable: false);
   }
 
   @override
@@ -112,7 +161,7 @@ CREATE TABLE $tableName (
       tableName,
       orderBy: 'divined_at DESC, id DESC',
     );
-    return rows.map(LessonRecord.fromDbMap).toList(growable: false);
+    return _attachTags(db, rows);
   }
 
   @override
@@ -125,13 +174,20 @@ CREATE TABLE $tableName (
       limit: 1,
     );
     if (rows.isEmpty) return null;
-    return LessonRecord.fromDbMap(rows.first);
+    final LessonRecord record = LessonRecord.fromDbMap(rows.first);
+    final Map<int, List<RecordTag>> tags =
+        await readRecordTags(db, recordIds: <int>[id]);
+    return record.withTags(tags[id] ?? const <RecordTag>[]);
   }
 
   @override
   Future<int> insert(LessonRecord record) async {
     final Database db = await _db;
-    return db.insert(tableName, record.toDbMap());
+    return db.transaction((Transaction txn) async {
+      final int id = await txn.insert(tableName, record.toDbMap());
+      await replaceRecordTags(txn, id, record.tags);
+      return id;
+    });
   }
 
   @override
@@ -141,12 +197,16 @@ CREATE TABLE $tableName (
       throw ArgumentError('更新记录时必须带 id');
     }
     final Database db = await _db;
-    return db.update(
-      tableName,
-      record.toDbMap(),
-      where: 'id = ?',
-      whereArgs: <Object?>[id],
-    );
+    return db.transaction((Transaction txn) async {
+      final int updated = await txn.update(
+        tableName,
+        record.toDbMap(),
+        where: 'id = ?',
+        whereArgs: <Object?>[id],
+      );
+      if (updated > 0) await replaceRecordTags(txn, id, record.tags);
+      return updated;
+    });
   }
 
   @override
@@ -167,14 +227,120 @@ CREATE TABLE $tableName (
     );
   }
 
+  /// 多选批量改标签：一次把要加的、要去的都提交，避免半份结果。
+  @override
+  Future<int> applyTags(
+    List<int> recordIds, {
+    List<RecordTag>? add,
+    List<RecordTag>? remove,
+  }) async {
+    if (recordIds.isEmpty) return 0;
+    final Set<int> addIds =
+        (add ?? const <RecordTag>[]).map((RecordTag tag) => tag.id).toSet();
+    final Set<int> removeIds =
+        (remove ?? const <RecordTag>[]).map((RecordTag tag) => tag.id).toSet();
+    addIds.removeAll(removeIds);
+    if (addIds.isEmpty && removeIds.isEmpty) return 0;
+
+    final Database db = await _db;
+    const int chunkSize = 400;
+    final Set<int> changed = <int>{};
+    await db.transaction((Transaction txn) async {
+      for (int start = 0; start < recordIds.length; start += chunkSize) {
+        final int end = start + chunkSize > recordIds.length
+            ? recordIds.length
+            : start + chunkSize;
+        final List<int> chunk = recordIds.sublist(start, end);
+        final String placeholders =
+            List<String>.filled(chunk.length, '?').join(',');
+
+        final List<Map<String, Object?>> existingRows = await txn.query(
+          tableName,
+          columns: <String>['id'],
+          where: 'id IN ($placeholders)',
+          whereArgs: chunk,
+        );
+        final Set<int> alive = existingRows
+            .map((Map<String, Object?> row) => (row['id'] as num).toInt())
+            .toSet();
+        final List<Map<String, Object?>> linked = await txn.query(
+          kRecordTagTable,
+          columns: <String>['record_id', 'tag_id'],
+          where: 'record_id IN ($placeholders)',
+          whereArgs: chunk,
+        );
+        final Map<int, Set<int>> current = <int, Set<int>>{};
+        for (final Map<String, Object?> row in linked) {
+          final int recordId = (row['record_id'] as num).toInt();
+          current
+              .putIfAbsent(recordId, () => <int>{})
+              .add((row['tag_id'] as num).toInt());
+        }
+        for (final int recordId in alive) {
+          final Set<int> have = current[recordId] ?? const <int>{};
+          final bool willAdd =
+              addIds.any((int tagId) => !have.contains(tagId));
+          final bool willRemove = removeIds.any(have.contains);
+          if (willAdd || willRemove) changed.add(recordId);
+        }
+
+        if (removeIds.isNotEmpty) {
+          final String tagPlaceholders =
+              List<String>.filled(removeIds.length, '?').join(',');
+          await txn.delete(
+            kRecordTagTable,
+            where:
+                'record_id IN ($placeholders) AND tag_id IN ($tagPlaceholders)',
+            whereArgs: <Object?>[...chunk, ...removeIds],
+          );
+        }
+        if (addIds.isNotEmpty) {
+          final String tagPlaceholders =
+              List<String>.filled(addIds.length, '?').join(',');
+          await txn.rawInsert('''
+            INSERT OR IGNORE INTO $kRecordTagTable(record_id, tag_id)
+            SELECT r.id, t.id FROM $tableName r, $kTagTable t
+            WHERE r.id IN ($placeholders) AND t.id IN ($tagPlaceholders)
+          ''', <Object?>[...chunk, ...addIds]);
+        }
+      }
+    });
+    return changed.length;
+  }
+
   @override
   Future<int> delete(int id) async {
+    return deleteByIds(<int>[id]);
+  }
+
+  /// 按 id 批量删除，返回受影响行数；关联表在同一事务里清理。
+  @override
+  Future<int> deleteByIds(List<int> ids) async {
+    if (ids.isEmpty) return 0;
     final Database db = await _db;
-    return db.delete(
-      tableName,
-      where: 'id = ?',
-      whereArgs: <Object?>[id],
-    );
+    const int chunkSize = 500;
+    return db.transaction((Transaction txn) async {
+      int deleted = 0;
+      for (int start = 0; start < ids.length; start += chunkSize) {
+        final int end = start + chunkSize > ids.length
+            ? ids.length
+            : start + chunkSize;
+        final List<int> chunk = ids.sublist(start, end);
+        final String placeholders =
+            List<String>.filled(chunk.length, '?').join(',');
+        await txn.delete(
+          kRecordTagTable,
+          where: 'record_id IN ($placeholders)',
+          whereArgs: chunk,
+        );
+        deleted += await txn.delete(
+          tableName,
+          where: 'id IN ($placeholders)',
+          whereArgs: chunk,
+        );
+      }
+      return deleted;
+    });
   }
 
   @override
@@ -192,6 +358,7 @@ CREATE TABLE $tableName (
   Future<void> replaceAll(List<LessonRecord> records) async {
     final Database db = await _db;
     await db.transaction((Transaction txn) async {
+      await txn.delete(kRecordTagTable);
       await txn.delete(tableName);
       for (final LessonRecord record in records) {
         final int? id = record.id;

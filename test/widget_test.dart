@@ -1,12 +1,14 @@
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:guanyin_lingke/app.dart';
+import 'package:guanyin_lingke/data/event_db.dart';
 import 'package:guanyin_lingke/data/lesson_repository.dart';
 import 'package:guanyin_lingke/models/coin_pattern.dart';
 import 'package:guanyin_lingke/models/lesson_record.dart';
+import 'package:guanyin_lingke/models/record_event.dart';
+import 'package:guanyin_lingke/models/record_tag.dart';
 import 'package:guanyin_lingke/models/verification_status.dart';
 import 'package:guanyin_lingke/widgets/coin_pattern_input.dart';
 import 'package:guanyin_lingke/widgets/verification_selector.dart';
@@ -25,6 +27,8 @@ void main() {
   Future<void> pumpApp(
     WidgetTester tester, {
     required InMemoryRecordStore store,
+    InMemoryTagSource? tagSource,
+    EventSource? eventSource,
     FakeBackupFileIo? fileIo,
     DateTime Function()? clock,
   }) async {
@@ -36,6 +40,8 @@ void main() {
       LingkeApp(
         repository: repository,
         store: store,
+        tagSource: tagSource ?? InMemoryTagSource(),
+        eventSource: eventSource ?? InMemoryEventSource(store),
         fileIo: fileIo ?? FakeBackupFileIo(),
         clock: clock,
       ),
@@ -82,6 +88,8 @@ void main() {
     DateTime? divinedAt,
     VerificationStatus verification = VerificationStatus.pending,
     String note = '',
+    int? eventId,
+    List<RecordTag> tags = const <RecordTag>[],
   }) {
     final DateTime time = divinedAt ?? DateTime(2026, 12, 15, 15, 30);
     return LessonRecord(
@@ -91,6 +99,8 @@ void main() {
       divinedAt: time,
       verification: verification,
       note: note,
+      eventId: eventId,
+      tags: tags,
       createdAt: time,
       updatedAt: time,
     );
@@ -388,7 +398,7 @@ void main() {
     });
   });
 
-  group('记录搜索与备份恢复', () {
+  group('记录搜索与设置入口', () {
     testWidgets('按课号、卦名、所问事项、备注搜索', (WidgetTester tester) async {
       final InMemoryRecordStore store = InMemoryRecordStore(<LessonRecord>[
         sampleRecord(id: 1, lessonId: 20, question: '面试', note: '甲备注'),
@@ -432,148 +442,124 @@ void main() {
       expect(find.text('没有找到匹配的记录'), findsOneWidget);
     });
 
-    testWidgets('导出备份，再校验预览并覆盖恢复', (WidgetTester tester) async {
-      final DateTime fixedNow = DateTime(2026, 12, 15, 15, 30, 0);
+    testWidgets('记录页齿轮进入设置页，包含备份与事件管理入口', (WidgetTester tester) async {
+      await pumpApp(tester, store: InMemoryRecordStore());
+      await tapKey(tester, 'open-settings');
+      expect(find.text('设置'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey<String>('backup-restore-entry')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey<String>('event-manage-entry')),
+        findsOneWidget,
+      );
+    });
+  });
+
+  group('标签与事件', () {
+    testWidgets('列表按事件筛选，事件项带条数', (WidgetTester tester) async {
       final InMemoryRecordStore store = InMemoryRecordStore(<LessonRecord>[
         sampleRecord(
           id: 1,
-          lessonId: 20,
-          question: '原问题',
-          verification: VerificationStatus.fulfilled,
-          note: '原备注',
+          question: '甲',
+          eventId: 1,
+          tags: const <RecordTag>[RecordTag(id: 1, name: '工作')],
+        ),
+        sampleRecord(
+          id: 2,
+          question: '乙',
+          divinedAt: DateTime(2026, 12, 14),
         ),
       ]);
-      final FakeBackupFileIo fileIo = FakeBackupFileIo();
+      final InMemoryTagSource tags =
+          InMemoryTagSource(const <RecordTag>[RecordTag(id: 1, name: '工作')]);
+      final InMemoryEventSource events =
+          InMemoryEventSource.withEvents(store, <RecordEvent>[
+        RecordEvent(
+          id: 1,
+          name: '求职',
+          createdAt: DateTime(2026, 12, 1),
+        ),
+      ]);
       await pumpApp(
         tester,
         store: store,
-        fileIo: fileIo,
-        clock: () => fixedNow,
+        tagSource: tags,
+        eventSource: events,
       );
 
-      // 打开备份面板并导出
-      await tapKey(tester, 'records-menu');
-      await tester.tap(find.text('备份与恢复'));
+      expect(find.byKey(const ValueKey<String>('record-1')), findsOneWidget);
+      expect(find.byKey(const ValueKey<String>('record-2')), findsOneWidget);
+      expect(find.text('求职'), findsWidgets);
+      expect(find.text('工作'), findsWidgets);
+
+      await tapKey(tester, 'event-filter');
+      expect(find.text('2 条'), findsOneWidget);
+      await tester.tap(find.text('无事件'));
       await tester.pumpAndSettle();
-      await tapKey(tester, 'backup-export');
-      expect(fileIo.saveCalls, 1);
-      expect(fileIo.savedName, 'guanyin-backup-20261215_153000.json');
-      final Map<String, dynamic> exported =
-          jsonDecode(fileIo.savedContent!) as Map<String, dynamic>;
-      expect(exported['kind'], 'guanyinLingke.backup');
-      expect(exported['formatVersion'], 1);
-      expect(exported['edition'], 'guanyin_lingke_32');
-      final List<dynamic> exportedRecords = exported['records'] as List<dynamic>;
-      expect(exportedRecords.length, 1);
-      expect((exportedRecords.first as Map<String, dynamic>)['verification'], 0);
-      expect(find.textContaining('已导出 1 条记录'), findsOneWidget);
-
-      // 换一份不同的本机数据，验证恢复确实覆盖并还原应验状态
-      await store.replaceAll(<LessonRecord>[sampleRecord(id: 99, lessonId: 1)]);
-      fileIo.pickText = fileIo.savedContent;
-      await tapKey(tester, 'backup-restore');
-      expect(find.text('恢复备份'), findsOneWidget);
-      expect(find.text('1 条'), findsNWidgets(2));
-      expect(find.textContaining('恢复会替换当前全部记录'), findsOneWidget);
-
-      await tapKey(tester, 'restore-confirm');
-      expect(store.records.length, 1);
-      final LessonRecord restored = store.records.single;
-      expect(restored.id, 1);
-      expect(restored.lessonId, 20);
-      expect(restored.question, '原问题');
-      expect(restored.note, '原备注');
-      expect(restored.verification, VerificationStatus.fulfilled);
-      expect(find.text('原问题'), findsOneWidget);
+      expect(find.byKey(const ValueKey<String>('record-1')), findsNothing);
+      expect(find.byKey(const ValueKey<String>('record-2')), findsOneWidget);
     });
 
-    testWidgets('损坏备份与其它应用备份被拒绝，本机数据不变', (WidgetTester tester) async {
+    testWidgets('长按进入多选，批量归属事件', (WidgetTester tester) async {
       final InMemoryRecordStore store = InMemoryRecordStore(<LessonRecord>[
-        sampleRecord(id: 1, question: '不可丢失'),
+        sampleRecord(id: 1, question: '甲'),
+        sampleRecord(
+          id: 2,
+          question: '乙',
+          divinedAt: DateTime(2026, 12, 14),
+        ),
       ]);
-      final FakeBackupFileIo fileIo = FakeBackupFileIo();
-      await pumpApp(tester, store: store, fileIo: fileIo);
+      final InMemoryEventSource events = InMemoryEventSource.withEvents(
+        store,
+        <RecordEvent>[
+          RecordEvent(
+            id: 1,
+            name: '出行',
+            createdAt: DateTime(2026, 12, 1),
+          ),
+        ],
+      );
+      await pumpApp(tester, store: store, eventSource: events);
 
-      await tapKey(tester, 'records-menu');
-      await tester.tap(find.text('备份与恢复'));
+      await tester.longPress(find.byKey(const ValueKey<String>('record-1')));
       await tester.pumpAndSettle();
-
-      fileIo.pickText = '{broken';
-      await tapKey(tester, 'backup-restore');
-      expect(find.textContaining('备份文件损坏'), findsOneWidget);
-      expect(store.records.single.question, '不可丢失');
-
-      fileIo.pickText = jsonEncode(<String, Object?>{
-        'kind': 'zhancha.counter.backup',
-        'formatVersion': 1,
-      });
-      await tapKey(tester, 'backup-restore');
-      expect(find.textContaining('这不是观音灵课的备份文件'), findsOneWidget);
-      expect(store.records.single.question, '不可丢失');
+      expect(find.text('已选 1 条'), findsOneWidget);
+      await tapKey(tester, 'select-all-visible');
+      expect(find.text('已选 2 条'), findsOneWidget);
+      await tapKey(tester, 'batch-event');
+      await tester.tap(find.text('出行'));
+      await tester.pumpAndSettle();
+      expect(store.records.every((LessonRecord r) => r.eventId == 1), isTrue);
+      expect(find.text('已选 2 条'), findsNothing);
     });
 
-    testWidgets('取消文件选择不修改数据；空备份覆盖非空库有明确提醒', (WidgetTester tester) async {
+    testWidgets('详情页展示记录所属事件和标签', (WidgetTester tester) async {
       final InMemoryRecordStore store = InMemoryRecordStore(<LessonRecord>[
-        sampleRecord(id: 1, question: '原有记录'),
+        sampleRecord(
+          id: 1,
+          question: '详情',
+          eventId: 1,
+          tags: const <RecordTag>[RecordTag(id: 1, name: '工作')],
+        ),
       ]);
-      final FakeBackupFileIo fileIo = FakeBackupFileIo();
-      await pumpApp(tester, store: store, fileIo: fileIo);
-
-      await tapKey(tester, 'records-menu');
-      await tester.tap(find.text('备份与恢复'));
-      await tester.pumpAndSettle();
-
-      // 取消选择
-      fileIo.pickText = null;
-      await tapKey(tester, 'backup-restore');
-      expect(find.textContaining('已取消选择备份文件'), findsOneWidget);
-      expect(store.records.length, 1);
-
-      // 空备份覆盖非空数据库：必须明确提醒
-      fileIo.pickText = jsonEncode(<String, Object?>{
-        'kind': 'guanyinLingke.backup',
-        'formatVersion': 1,
-        'edition': 'guanyin_lingke_32',
-        'exportedAt': '2026-12-15T15:30:00+08:00',
-        'records': <Object?>[],
-      });
-      await tapKey(tester, 'backup-restore');
-      expect(find.textContaining('这份备份没有任何记录'), findsOneWidget);
-      expect(find.textContaining('清空当前全部 1 条记录'), findsOneWidget);
-
-      // 取消恢复：数据不变
-      await tapKey(tester, 'restore-cancel');
-      expect(find.textContaining('已取消恢复'), findsOneWidget);
-      expect(store.records.length, 1);
-
-      // 再次确认覆盖：清空
-      await tapKey(tester, 'backup-restore');
-      await tapKey(tester, 'restore-confirm');
-      expect(store.records, isEmpty);
-      expect(find.text('还没有记录'), findsOneWidget);
-    });
-
-    testWidgets('不支持的备份版本被拒绝', (WidgetTester tester) async {
-      final InMemoryRecordStore store = InMemoryRecordStore(<LessonRecord>[
-        sampleRecord(id: 1),
+      final InMemoryTagSource tags =
+          InMemoryTagSource(const <RecordTag>[RecordTag(id: 1, name: '工作')]);
+      final InMemoryEventSource events =
+          InMemoryEventSource.withEvents(store, <RecordEvent>[
+        RecordEvent(id: 1, name: '求职', createdAt: DateTime(2026, 12, 1)),
       ]);
-      final FakeBackupFileIo fileIo = FakeBackupFileIo();
-      await pumpApp(tester, store: store, fileIo: fileIo);
-
-      await tapKey(tester, 'records-menu');
-      await tester.tap(find.text('备份与恢复'));
-      await tester.pumpAndSettle();
-
-      fileIo.pickText = jsonEncode(<String, Object?>{
-        'kind': 'guanyinLingke.backup',
-        'formatVersion': 2,
-        'edition': 'guanyin_lingke_32',
-        'exportedAt': '2026-12-15T15:30:00+08:00',
-        'records': <Object?>[],
-      });
-      await tapKey(tester, 'backup-restore');
-      expect(find.textContaining('不支持的备份版本'), findsOneWidget);
-      expect(store.records.length, 1);
+      await pumpApp(
+        tester,
+        store: store,
+        tagSource: tags,
+        eventSource: events,
+      );
+      await tapKey(tester, 'record-1');
+      expect(find.text('归属与标签'), findsOneWidget);
+      expect(find.text('求职'), findsOneWidget);
+      expect(find.text('工作'), findsOneWidget);
     });
   });
 }

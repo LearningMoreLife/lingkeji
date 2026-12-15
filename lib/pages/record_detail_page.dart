@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 
+import '../data/event_db.dart';
 import '../data/lesson_repository.dart';
 import '../data/record_db.dart';
 import '../models/lesson.dart';
 import '../models/lesson_record.dart';
+import '../models/record_event.dart';
+import '../models/record_tag.dart';
 import '../models/verification_status.dart';
 import '../utils/date_time_format.dart';
 import '../widgets/app_card.dart';
@@ -19,12 +22,16 @@ class RecordDetailPage extends StatefulWidget {
     required this.record,
     required this.repository,
     this.store,
+    this.tagSource,
+    this.eventSource,
     this.clock,
   });
 
   final LessonRecord record;
   final LessonRepository repository;
   final RecordStore? store;
+  final TagSource? tagSource;
+  final EventSource? eventSource;
   final DateTime Function()? clock;
 
   @override
@@ -34,10 +41,35 @@ class RecordDetailPage extends StatefulWidget {
 class _RecordDetailPageState extends State<RecordDetailPage> {
   late LessonRecord _record = widget.record;
   bool _savingStatus = false;
+  String? _eventName;
 
   RecordStore get _store => widget.store ?? RecordDb.instance;
 
   DateTime _now() => (widget.clock ?? DateTime.now)();
+
+  @override
+  void initState() {
+    super.initState();
+    _loadEventName();
+  }
+
+  Future<void> _loadEventName() async {
+    final int? id = _record.eventId;
+    if (id == null) {
+      if (mounted) setState(() => _eventName = null);
+      return;
+    }
+    try {
+      final RecordEvent? event =
+          await (widget.eventSource ?? EventDb.instance).queryById(id);
+      if (mounted && _record.eventId == id) {
+        setState(() => _eventName = event?.name);
+      }
+    } catch (e) {
+      debugPrint('读取事件名称失败：$e');
+      if (mounted && _record.eventId == id) setState(() => _eventName = null);
+    }
+  }
 
   Future<void> _changeVerification(VerificationStatus next) async {
     if (_savingStatus || next == _record.verification) return;
@@ -80,6 +112,8 @@ class _RecordDetailPageState extends State<RecordDetailPage> {
         builder: (_) => RecordEditPage(
           repository: widget.repository,
           store: _store,
+          tagSource: widget.tagSource,
+          eventSource: widget.eventSource,
           initial: _record,
           clock: widget.clock,
         ),
@@ -91,7 +125,10 @@ class _RecordDetailPageState extends State<RecordDetailPage> {
     try {
       final LessonRecord? updated = await _store.queryById(id);
       if (!mounted) return;
-      if (updated != null) setState(() => _record = updated);
+      if (updated != null) {
+        setState(() => _record = updated);
+        await _loadEventName();
+      }
     } catch (e) {
       debugPrint('刷新记录失败：$e');
     }
@@ -213,6 +250,55 @@ class _RecordDetailPageState extends State<RecordDetailPage> {
                 onChanged: _changeVerification,
                 enabled: !_savingStatus,
               ),
+            ]),
+            const SizedBox(height: 12),
+            lingkeSection(context, <Widget>[
+              lingkeSectionTitle(context, '归属与标签'),
+              const SizedBox(height: 10),
+              Row(
+                children: <Widget>[
+                  Icon(
+                    Icons.event_outlined,
+                    size: 18,
+                    color: colors.onSurfaceVariant,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      _record.eventId == null
+                          ? '无事件'
+                          : (_eventName ?? '读取中…'),
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: _record.eventId == null
+                            ? colors.onSurfaceVariant
+                            : colors.onSurface,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              if (_record.tags.isEmpty)
+                Text(
+                  '（无标签）',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
+                )
+              else
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: <Widget>[
+                    for (final RecordTag tag in _record.tags)
+                      Chip(
+                        label: Text(
+                          tag.name,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                  ],
+                ),
             ]),
             const SizedBox(height: 12),
             lingkeSection(context, <Widget>[
