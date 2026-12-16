@@ -2,23 +2,23 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:guanyin_lingke/data/backup_settings.dart';
-import 'package:guanyin_lingke/data/full_backup_service.dart';
-import 'package:guanyin_lingke/data/local_backup_store.dart';
-import 'package:guanyin_lingke/pages/backup_page.dart';
+import 'package:lingqianji/data/backup_settings.dart';
+import 'package:lingqianji/data/full_backup_service.dart';
+import 'package:lingqianji/data/local_backup_store.dart';
+import 'package:lingqianji/pages/backup_page.dart';
 
 class _FakeBackup implements FullBackupApi {
   int collectCalls = 0;
 
   @override
   Future<BackupSummary> currentSummary() async => BackupSummary(
-        exportedAt: DateTime(2026, 12, 15, 15, 30),
-        appVersion: '1.0.0',
-        formatVersion: kFullBackupFormatVersion,
-        records: 2,
-        tags: 1,
-        events: 0,
-      );
+    exportedAt: DateTime(2026, 12, 15, 15, 30),
+    appVersion: '1.0.0',
+    formatVersion: kFullBackupFormatVersion,
+    records: 2,
+    tags: 1,
+    events: 0,
+  );
 
   @override
   Future<FullBackupData> collect({String appVersion = ''}) async {
@@ -83,7 +83,7 @@ class _FakeLocal implements LocalBackupApi {
   Future<void> delete(LocalBackupEntry entry) async {}
 
   @override
-  Future<String> folderLabel() async => 'Download/观音备份';
+  Future<String> folderLabel() async => 'Download/灵签记备份';
 
   @override
   Future<bool> hasFolderAccess() async => false;
@@ -104,15 +104,17 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final _FakeBackup fake = _FakeBackup();
-    await tester.pumpWidget(MaterialApp(
-      home: BackupPage(
-        service: fake,
-        loadSettings: () async => const BackupSettings(),
-        loadAppVersion: () async => '1.0.0',
-        autoBackupStore: _FakeAutoStore(),
-        localStore: _FakeLocal(),
+    await tester.pumpWidget(
+      MaterialApp(
+        home: BackupPage(
+          service: fake,
+          loadSettings: () async => const BackupSettings(),
+          loadAppVersion: () async => '1.0.0',
+          autoBackupStore: _FakeAutoStore(),
+          localStore: _FakeLocal(),
+        ),
       ),
-    ));
+    );
     await tester.pumpAndSettle();
 
     expect(find.text('2 条记录 · 1 个标签 · 0 个事件'), findsOneWidget);
@@ -128,58 +130,64 @@ void main() {
     expect(fake.collectCalls, 0);
   });
 
-  testWidgets('分享备份生成带日期的 guanyin-backup 全量快照', (WidgetTester tester) async {
+  testWidgets('分享备份生成带日期的 lingqianji-backup 全量快照', (WidgetTester tester) async {
     tester.view.physicalSize = const Size(1200, 3600);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     String? fileName;
     String? content;
     final _FakeBackup fake = _FakeBackup();
-    await tester.pumpWidget(MaterialApp(
-      home: BackupPage(
-        service: fake,
-        loadSettings: () async => const BackupSettings(),
-        loadAppVersion: () async => '1.0.0',
-        autoBackupStore: _FakeAutoStore(),
-        localStore: _FakeLocal(),
-        shareBackup: (String name, String text) async {
-          fileName = name;
-          content = text;
-        },
+    await tester.pumpWidget(
+      MaterialApp(
+        home: BackupPage(
+          service: fake,
+          loadSettings: () async => const BackupSettings(),
+          loadAppVersion: () async => '1.0.0',
+          autoBackupStore: _FakeAutoStore(),
+          localStore: _FakeLocal(),
+          shareBackup: (String name, String text) async {
+            fileName = name;
+            content = text;
+          },
+        ),
       ),
-    ));
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey<String>('backup-share-tile')));
     await tester.pumpAndSettle();
 
     expect(fake.collectCalls, 1);
-    expect(fileName, startsWith('guanyin-backup-'));
+    expect(fileName, startsWith('lingqianji-backup-'));
     expect(fileName, endsWith('.json'));
     expect(content, contains(kFullBackupKind));
   });
 
-  testWidgets('备份到本机写入 guanyin-backup 文件并提示文件名', (
+  testWidgets('备份到本机写入 lingqianji-backup 文件并提示文件名', (
     WidgetTester tester,
   ) async {
     tester.view.physicalSize = const Size(1200, 3600);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final _FakeLocal local = _FakeLocal();
-    await tester.pumpWidget(MaterialApp(
-      home: BackupPage(
-        service: _FakeBackup(),
-        loadSettings: () async => const BackupSettings(),
-        loadAppVersion: () async => '1.0.0',
-        autoBackupStore: _FakeAutoStore(),
-        localStore: local,
+    await tester.pumpWidget(
+      MaterialApp(
+        home: BackupPage(
+          service: _FakeBackup(),
+          loadSettings: () async => const BackupSettings(),
+          loadAppVersion: () async => '1.0.0',
+          autoBackupStore: _FakeAutoStore(),
+          localStore: local,
+        ),
       ),
-    ));
+    );
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey<String>('backup-save-local-tile')));
+    await tester.tap(
+      find.byKey(const ValueKey<String>('backup-save-local-tile')),
+    );
     await tester.pumpAndSettle();
 
     expect(local.writes, hasLength(1));
-    expect(local.writes.single, startsWith('guanyin-backup-'));
-    expect(find.textContaining('已备份到本机：guanyin-backup-'), findsOneWidget);
+    expect(local.writes.single, startsWith('lingqianji-backup-'));
+    expect(find.textContaining('已备份到本机：lingqianji-backup-'), findsOneWidget);
   });
 }

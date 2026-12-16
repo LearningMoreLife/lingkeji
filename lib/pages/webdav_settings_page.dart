@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 
 import '../data/backup_settings.dart';
 import '../data/webdav_client.dart';
@@ -186,9 +186,9 @@ class _WebDavSettingsPageState extends State<WebDavSettingsPage> {
       setState(() {
         _saving = false;
       });
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('设置没能保存，请再试一次')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('设置没能保存，请再试一次')));
     }
   }
 
@@ -245,9 +245,9 @@ class _WebDavSettingsPageState extends State<WebDavSettingsPage> {
       setState(() {
         _removing = false;
       });
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('没能移除配置，请再试一次')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('没能移除配置，请再试一次')));
     }
   }
 
@@ -357,7 +357,8 @@ class _WebDavSettingsPageState extends State<WebDavSettingsPage> {
     final Color successColor = theme.brightness == Brightness.dark
         ? Colors.green.shade300
         : Colors.green.shade700;
-    final TextStyle noteStyle = theme.textTheme.bodySmall?.copyWith(
+    final TextStyle noteStyle =
+        theme.textTheme.bodySmall?.copyWith(
           color: colors.onSurfaceVariant,
           height: 1.5,
         ) ??
@@ -379,202 +380,200 @@ class _WebDavSettingsPageState extends State<WebDavSettingsPage> {
               child: const Text('保存'),
             ),
           ],
-      ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
-        child: Form(
-          key: _formKey,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              TextFormField(
-                key: const ValueKey<String>('webdav-url'),
-                controller: _urlController,
-                enabled: !_testing && !_saving,
-                keyboardType: TextInputType.url,
-                autocorrect: false,
-                onChanged: _onFieldChanged,
-                decoration: const InputDecoration(
-                  labelText: '服务器地址',
-                  hintText: 'https://dav.jianguoyun.com/dav/',
-                  border: OutlineInputBorder(),
-                ),
-                validator: _validateServerUrl,
-              ),
-              if (_isPlainHttp)
-                Padding(
-                  padding: const EdgeInsets.only(top: 6, left: 2),
-                  child: Text(
-                    '这个地址没有加密：账号和备份会在网络里明文传输，'
-                    '只建议在自己信任的局域网里使用。',
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      height: 1.4,
-                      color: colors.error,
-                    ),
+        ),
+        body: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+          child: Form(
+            key: _formKey,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                TextFormField(
+                  key: const ValueKey<String>('webdav-url'),
+                  controller: _urlController,
+                  enabled: !_testing && !_saving,
+                  keyboardType: TextInputType.url,
+                  autocorrect: false,
+                  onChanged: _onFieldChanged,
+                  decoration: const InputDecoration(
+                    labelText: '服务器地址',
+                    hintText: 'https://dav.jianguoyun.com/dav/',
+                    border: OutlineInputBorder(),
                   ),
+                  validator: _validateServerUrl,
                 ),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton.icon(
-                  key: const ValueKey<String>('webdav-jianguoyun'),
-                  onPressed: (_saving || _testing) ? null : _fillJianguoYun,
-                  icon: const Icon(Icons.bolt_outlined, size: 18),
-                  label: const Text('填入坚果云地址'),
-                ),
-              ),
-              TextFormField(
-                key: const ValueKey<String>('webdav-username'),
-                controller: _usernameController,
-                focusNode: _usernameFocus,
-                enabled: !_testing && !_saving,
-                autocorrect: false,
-                onChanged: _onFieldChanged,
-                decoration: const InputDecoration(
-                  labelText: '用户名',
-                  hintText: '留空表示匿名连接',
-                  border: OutlineInputBorder(),
-                ),
-              ),
-              const SizedBox(height: 14),
-              TextFormField(
-                key: const ValueKey<String>('webdav-password'),
-                controller: _passwordController,
-                enabled: !_testing && !_saving,
-                obscureText: _obscurePassword,
-                autocorrect: false,
-                enableSuggestions: false,
-                onChanged: _onFieldChanged,
-                decoration: InputDecoration(
-                  labelText: '密码',
-                  hintText: '坚果云请填应用密码',
-                  border: const OutlineInputBorder(),
-                  suffixIcon: IconButton(
-                    tooltip: _obscurePassword ? '显示密码' : '隐藏密码',
-                    onPressed: () {
-                      setState(() {
-                        _obscurePassword = !_obscurePassword;
-                      });
-                    },
-                    icon: Icon(
-                      _obscurePassword
-                          ? Icons.visibility_outlined
-                          : Icons.visibility_off_outlined,
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 14),
-              TextFormField(
-                key: const ValueKey<String>('webdav-directory'),
-                controller: _directoryController,
-                enabled: !_testing && !_saving,
-                autocorrect: false,
-                onChanged: _onFieldChanged,
-                decoration: const InputDecoration(
-                  labelText: '备份目录',
-                  hintText: '/guanyinLingke',
-                  border: OutlineInputBorder(),
-                ),
-              ),
-              const SizedBox(height: 12),
-              Text(
-                '坚果云请在「账户信息 → 安全选项」里添加应用密码，不要填登录密码。'
-                '账号密码留空可以连接匿名 WebDAV。',
-                style: noteStyle,
-              ),
-              const SizedBox(height: 18),
-              OutlinedButton(
-                key: const ValueKey<String>('webdav-test'),
-                onPressed: (_saving || _testing || _removing)
-                    ? null
-                    : _testConnection,
-                child: _testing
-                    ? const Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: <Widget>[
-                          SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          ),
-                          SizedBox(width: 10),
-                          Text('正在测试…'),
-                        ],
-                      )
-                    : const Text('测试连接'),
-              ),
-              if (_testOk == true)
-                Padding(
-                  padding: const EdgeInsets.only(top: 10),
-                  child: Row(
-                    children: <Widget>[
-                      Icon(
-                        Icons.check_circle_outline,
-                        size: 18,
-                        color: successColor,
-                      ),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Text(
-                          '连接成功，目录可用',
-                          style: TextStyle(
-                            fontSize: 13.5,
-                            height: 1.4,
-                            color: successColor,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                )
-              else if (_testOk == false)
-                Padding(
-                  padding: const EdgeInsets.only(top: 10),
-                  child: Row(
-                    children: <Widget>[
-                      Icon(
-                        Icons.error_outline,
-                        size: 18,
+                if (_isPlainHttp)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6, left: 2),
+                    child: Text(
+                      '这个地址没有加密：账号和备份会在网络里明文传输，'
+                      '只建议在自己信任的局域网里使用。',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        height: 1.4,
                         color: colors.error,
                       ),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Text(
-                          _testError ?? '连接失败，请检查地址和网络。',
-                          style: TextStyle(
-                            fontSize: 13.5,
-                            height: 1.4,
-                            color: colors.error,
-                          ),
-                        ),
-                      ),
-                    ],
+                    ),
+                  ),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    key: const ValueKey<String>('webdav-jianguoyun'),
+                    onPressed: (_saving || _testing) ? null : _fillJianguoYun,
+                    icon: const Icon(Icons.bolt_outlined, size: 18),
+                    label: const Text('填入坚果云地址'),
                   ),
                 ),
-              const SizedBox(height: 24),
-              Text(
-                '账号和密码只用于连接你填写的服务器，保存在这台手机上，'
-                '不会写进备份文件，也不会发给别人。',
-                style: noteStyle,
-              ),
-              if (widget.initialSettings.isConfigured) ...<Widget>[
-                const SizedBox(height: 24),
-                TextButton(
-                  key: const ValueKey<String>('webdav-remove'),
+                TextFormField(
+                  key: const ValueKey<String>('webdav-username'),
+                  controller: _usernameController,
+                  focusNode: _usernameFocus,
+                  enabled: !_testing && !_saving,
+                  autocorrect: false,
+                  onChanged: _onFieldChanged,
+                  decoration: const InputDecoration(
+                    labelText: '用户名',
+                    hintText: '留空表示匿名连接',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                TextFormField(
+                  key: const ValueKey<String>('webdav-password'),
+                  controller: _passwordController,
+                  enabled: !_testing && !_saving,
+                  obscureText: _obscurePassword,
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  onChanged: _onFieldChanged,
+                  decoration: InputDecoration(
+                    labelText: '密码',
+                    hintText: '坚果云请填应用密码',
+                    border: const OutlineInputBorder(),
+                    suffixIcon: IconButton(
+                      tooltip: _obscurePassword ? '显示密码' : '隐藏密码',
+                      onPressed: () {
+                        setState(() {
+                          _obscurePassword = !_obscurePassword;
+                        });
+                      },
+                      icon: Icon(
+                        _obscurePassword
+                            ? Icons.visibility_outlined
+                            : Icons.visibility_off_outlined,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                TextFormField(
+                  key: const ValueKey<String>('webdav-directory'),
+                  controller: _directoryController,
+                  enabled: !_testing && !_saving,
+                  autocorrect: false,
+                  onChanged: _onFieldChanged,
+                  decoration: const InputDecoration(
+                    labelText: '备份目录',
+                    hintText: '/lingqianji',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  '坚果云请在「账户信息 → 安全选项」里添加应用密码，不要填登录密码。'
+                  '账号密码留空可以连接匿名 WebDAV。',
+                  style: noteStyle,
+                ),
+                const SizedBox(height: 18),
+                OutlinedButton(
+                  key: const ValueKey<String>('webdav-test'),
                   onPressed: (_saving || _testing || _removing)
                       ? null
-                      : _removeConfig,
-                  style: TextButton.styleFrom(
-                    foregroundColor: colors.error,
-                  ),
-                  child: const Text('移除 WebDAV 配置'),
+                      : _testConnection,
+                  child: _testing
+                      ? const Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            ),
+                            SizedBox(width: 10),
+                            Text('正在测试…'),
+                          ],
+                        )
+                      : const Text('测试连接'),
                 ),
+                if (_testOk == true)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 10),
+                    child: Row(
+                      children: <Widget>[
+                        Icon(
+                          Icons.check_circle_outline,
+                          size: 18,
+                          color: successColor,
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            '连接成功，目录可用',
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              height: 1.4,
+                              color: successColor,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  )
+                else if (_testOk == false)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 10),
+                    child: Row(
+                      children: <Widget>[
+                        Icon(
+                          Icons.error_outline,
+                          size: 18,
+                          color: colors.error,
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            _testError ?? '连接失败，请检查地址和网络。',
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              height: 1.4,
+                              color: colors.error,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                const SizedBox(height: 24),
+                Text(
+                  '账号和密码只用于连接你填写的服务器，保存在这台手机上，'
+                  '不会写进备份文件，也不会发给别人。',
+                  style: noteStyle,
+                ),
+                if (widget.initialSettings.isConfigured) ...<Widget>[
+                  const SizedBox(height: 24),
+                  TextButton(
+                    key: const ValueKey<String>('webdav-remove'),
+                    onPressed: (_saving || _testing || _removing)
+                        ? null
+                        : _removeConfig,
+                    style: TextButton.styleFrom(foregroundColor: colors.error),
+                    child: const Text('移除 WebDAV 配置'),
+                  ),
+                ],
               ],
-            ],
+            ),
           ),
         ),
-      ),
       ),
     );
   }

@@ -1,11 +1,11 @@
-import 'package:guanyin_lingke/data/backup_service.dart';
-import 'package:guanyin_lingke/data/event_db.dart';
-import 'package:guanyin_lingke/data/pack_settings.dart';
-import 'package:guanyin_lingke/data/record_db.dart';
-import 'package:guanyin_lingke/models/lesson_record.dart';
-import 'package:guanyin_lingke/models/record_event.dart';
-import 'package:guanyin_lingke/models/record_tag.dart';
-import 'package:guanyin_lingke/models/verification_status.dart';
+import 'package:lingqianji/data/backup_service.dart';
+import 'package:lingqianji/data/event_db.dart';
+import 'package:lingqianji/data/pack_settings.dart';
+import 'package:lingqianji/data/record_db.dart';
+import 'package:lingqianji/models/lesson_record.dart';
+import 'package:lingqianji/models/record_event.dart';
+import 'package:lingqianji/models/record_tag.dart';
+import 'package:lingqianji/models/verification_status.dart';
 
 /// 内存记录源：widget 测试不需要 SQLite 插件。
 class InMemoryRecordStore implements RecordStore {

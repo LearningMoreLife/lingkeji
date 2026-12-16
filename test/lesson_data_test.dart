@@ -1,8 +1,8 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:guanyin_lingke/data/lesson_repository.dart';
-import 'package:guanyin_lingke/models/lesson.dart';
+import 'package:lingqianji/data/lesson_repository.dart';
+import 'package:lingqianji/models/lesson.dart';
 
 void main() {
   late LessonRepository repository;

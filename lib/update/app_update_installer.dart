@@ -9,8 +9,9 @@ import 'package:flutter/services.dart';
 class UpdateInstaller {
   UpdateInstaller._();
 
-  static const MethodChannel _channel =
-      MethodChannel('com.guanyin.lingke/update');
+  static const MethodChannel _channel = MethodChannel(
+    'com.zhanbu.lingqianji/update',
+  );
 
   /// 是否已经允许本应用安装其他应用（Android 8 起按应用单独授权）
   static Future<bool> canInstall() async {

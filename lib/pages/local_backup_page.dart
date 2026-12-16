@@ -50,7 +50,7 @@ class _LocalBackupPageState extends State<LocalBackupPage> {
   /// 应用内兜底副本；读不到就当没有，不能因此让整页报错
   List<LocalBackupEntry> privateEntries = const <LocalBackupEntry>[];
 
-  String folder = 'Download/观音备份';
+  String folder = 'Download/灵签记备份';
   String? error;
   bool loading = false;
   bool opening = false;
@@ -101,8 +101,7 @@ class _LocalBackupPageState extends State<LocalBackupPage> {
       debugPrint('读取本机备份列表失败：$e');
       if (!mounted) return;
       setState(() {
-        error =
-            e is LocalBackupException ? e.message : '读取本机备份列表失败，请重试。';
+        error = e is LocalBackupException ? e.message : '读取本机备份列表失败，请重试。';
         loading = false;
       });
     }
@@ -141,9 +140,9 @@ class _LocalBackupPageState extends State<LocalBackupPage> {
     if (granted) {
       await _load();
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('已授权，能看到这个文件夹里的备份了')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('已授权，能看到这个文件夹里的备份了')));
       return;
     }
     // 用户只是关掉了选择器：不用再弹一个框拦他
@@ -192,11 +191,7 @@ class _LocalBackupPageState extends State<LocalBackupPage> {
 
     if (!mounted) return;
     if (data != null) {
-      await _flow.run(
-        context,
-        data: data,
-        sourceLabel: entry.name,
-      );
+      await _flow.run(context, data: data, sourceLabel: entry.name);
       return;
     }
     await _showMessage('无法读取', failure ?? '请稍后再试。');
@@ -294,10 +289,13 @@ class _LocalBackupPageState extends State<LocalBackupPage> {
   /// 底栏的「删除所选」：目标从当前勾选集里取，剩下的确认和收尾交给 [_deleteEntries]
   void _deleteSelected() {
     final Set<String> ids = Set<String>.of(selected);
-    unawaited(_deleteEntries(<LocalBackupEntry>[
-      for (final LocalBackupEntry entry in entries ?? const <LocalBackupEntry>[])
-        if (ids.contains(entry.id)) entry,
-    ]));
+    unawaited(
+      _deleteEntries(<LocalBackupEntry>[
+        for (final LocalBackupEntry entry
+            in entries ?? const <LocalBackupEntry>[])
+          if (ids.contains(entry.id)) entry,
+      ]),
+    );
   }
 
   /// 多选时的底栏。
@@ -309,9 +307,7 @@ class _LocalBackupPageState extends State<LocalBackupPage> {
     return Container(
       decoration: BoxDecoration(
         color: theme.colorScheme.surface,
-        border: Border(
-          top: BorderSide(color: theme.dividerColor, width: 0.5),
-        ),
+        border: Border(top: BorderSide(color: theme.dividerColor, width: 0.5)),
       ),
       child: SafeArea(
         top: false,
@@ -391,9 +387,9 @@ class _LocalBackupPageState extends State<LocalBackupPage> {
     await _load();
     if (!mounted || failed.isEmpty) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('已删除 $removed 份备份')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('已删除 $removed 份备份')));
       }
       return;
     }
@@ -471,9 +467,9 @@ class _LocalBackupPageState extends State<LocalBackupPage> {
       await _copies.deletePrivate(entry);
       await _load();
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('已删除这份副本')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('已删除这份副本')));
     } catch (e) {
       debugPrint('删除应用内副本失败：$e');
       if (!mounted) return;
@@ -491,8 +487,10 @@ class _LocalBackupPageState extends State<LocalBackupPage> {
       builder: (BuildContext dialogContext) => AlertDialog(
         title: Text(title),
         scrollable: true,
-        content:
-            Text(message, style: const TextStyle(fontSize: 15, height: 1.5)),
+        content: Text(
+          message,
+          style: const TextStyle(fontSize: 15, height: 1.5),
+        ),
         actions: <Widget>[
           TextButton(
             onPressed: () {
@@ -711,11 +709,12 @@ class _LocalBackupPageState extends State<LocalBackupPage> {
 
   /// 找回旧备份的入口：系统把文件归属给上一次安装，列表就看不到它们。
   /// 这里把「为什么」和「怎么做」一次说清：用户要在系统选择器里选到
-  /// Download/观音备份，再点「使用此文件夹」，少一步都拿不到授权。
+  /// Download/灵签记备份，再点「使用此文件夹」，少一步都拿不到授权。
   Widget _grantFolderTile(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final ColorScheme colors = theme.colorScheme;
-    final TextStyle bodyStyle = theme.textTheme.bodySmall?.copyWith(
+    final TextStyle bodyStyle =
+        theme.textTheme.bodySmall?.copyWith(
           color: colors.onPrimaryContainer,
           height: 1.45,
         ) ??
@@ -862,24 +861,18 @@ class _LocalBackupPageState extends State<LocalBackupPage> {
               },
               itemBuilder: (BuildContext context) =>
                   const <PopupMenuEntry<String>>[
-                PopupMenuItem<String>(
-                  value: 'share',
-                  child: Text('分享这份备份'),
-                ),
-                PopupMenuItem<String>(
-                  value: 'delete',
-                  child: Text('删除'),
-                ),
-              ],
+                    PopupMenuItem<String>(
+                      value: 'share',
+                      child: Text('分享这份备份'),
+                    ),
+                    PopupMenuItem<String>(value: 'delete', child: Text('删除')),
+                  ],
             ),
       onTap: selecting
           ? () => _toggleSelected(entry.id)
           : (opening
-              ? null
-              : () => _open(
-                    entry,
-                    read: () => widget.store.read(entry),
-                  )),
+                ? null
+                : () => _open(entry, read: () => widget.store.read(entry))),
       onLongPress: selecting
           ? null
           : () {
@@ -912,10 +905,7 @@ class _LocalBackupPageState extends State<LocalBackupPage> {
           }
         },
         itemBuilder: (BuildContext context) => const <PopupMenuEntry<String>>[
-          PopupMenuItem<String>(
-            value: 'delete',
-            child: Text('删除'),
-          ),
+          PopupMenuItem<String>(value: 'delete', child: Text('删除')),
         ],
       ),
       onTap: opening

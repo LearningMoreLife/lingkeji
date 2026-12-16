@@ -227,9 +227,11 @@ class UpdateService {
       // 还可能读到一个几小时前的旧清单。GitHub 的下载地址不吃额外参数，
       // 只对自家的桶加，少一个不确定项。
       if (force && uri.host != 'github.com' && !uri.hasQuery) {
-        uri = uri.replace(queryParameters: <String, String>{
-          't': '${DateTime.now().millisecondsSinceEpoch}',
-        });
+        uri = uri.replace(
+          queryParameters: <String, String>{
+            't': '${DateTime.now().millisecondsSinceEpoch}',
+          },
+        );
       }
       final HttpClientRequest request = await client.getUrl(uri);
       request.headers.set(HttpHeaders.cacheControlHeader, 'no-cache');
@@ -238,8 +240,10 @@ class UpdateService {
         await response.drain<void>();
         return null;
       }
-      final String body =
-          await response.transform(utf8.decoder).join().timeout(budget);
+      final String body = await response
+          .transform(utf8.decoder)
+          .join()
+          .timeout(budget);
       final UpdateManifest? manifest = UpdateManifest.tryParse(
         jsonDecode(body),
       );
@@ -263,7 +267,7 @@ class UpdateService {
     await _cleanStaleFiles(dir, keepCode: update.artifact.code);
 
     final File target = File(
-      '${dir.path}/guanyin-${update.artifact.code}-${update.abiLabel}.apk',
+      '${dir.path}/lingqianji-${update.artifact.code}-${update.abiLabel}.apk',
     );
 
     // 按清单里的顺序从上往下试，前一个能用就不碰后面的。

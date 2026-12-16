@@ -1,10 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:guanyin_lingke/data/auto_backup.dart';
-import 'package:guanyin_lingke/data/backup_settings.dart';
-import 'package:guanyin_lingke/data/full_backup_service.dart';
-import 'package:guanyin_lingke/data/local_backup_store.dart';
-import 'package:guanyin_lingke/data/record_db.dart';
-import 'package:guanyin_lingke/data/webdav_client.dart';
+import 'package:lingqianji/data/auto_backup.dart';
+import 'package:lingqianji/data/backup_settings.dart';
+import 'package:lingqianji/data/full_backup_service.dart';
+import 'package:lingqianji/data/local_backup_store.dart';
+import 'package:lingqianji/data/record_db.dart';
+import 'package:lingqianji/data/webdav_client.dart';
 
 class _MemoryStore implements AutoBackupStore {
   _MemoryStore({
@@ -48,10 +48,10 @@ class _FakeBackup implements FullBackupApi {
   }
 
   FullBackupData _data({String version = '1.0.0'}) => FullBackupData(
-        tables: tables,
-        exportedAt: DateTime(2026, 12, 8, 14, 25, 30),
-        appVersion: version,
-      );
+    tables: tables,
+    exportedAt: DateTime(2026, 12, 8, 14, 25, 30),
+    appVersion: version,
+  );
 
   @override
   Future<RestoreResult> restoreReplace(FullBackupData data) async =>
@@ -104,7 +104,7 @@ class _FakeLocal implements LocalBackupApi {
   }
 
   @override
-  Future<String> folderLabel() async => 'Download/观音备份';
+  Future<String> folderLabel() async => 'Download/灵签记备份';
 
   @override
   Future<bool> hasFolderAccess() async => false;
@@ -165,7 +165,7 @@ Map<String, List<Map<String, Object?>>> _tables(int records) =>
 const BackupSettings _webdav = BackupSettings(
   serverUrl: 'https://dav.example.com/dav/',
   username: 'guanyin',
-  directory: '/guanyinLingke',
+  directory: '/lingqianji',
 );
 
 void main() {
@@ -180,14 +180,15 @@ void main() {
       appVersion: () async => '1.0.0',
       clock: () => DateTime(2026, 12, 8, 9),
     );
-    final AutoBackupResult result =
-        await controller.runIfDue(AutoBackupTrigger.launch);
+    final AutoBackupResult result = await controller.runIfDue(
+      AutoBackupTrigger.launch,
+    );
     expect(result.ran, isFalse);
     expect(backup.collects, 0);
     expect(local.writes, isEmpty);
   });
 
-  test('每天档没到点不备份，到点写一份 guanyin-auto 文件', () async {
+  test('每天档没到点不备份，到点写一份 lingqianji-auto 文件', () async {
     final _MemoryStore store = _MemoryStore(
       settings: const AutoBackupSettings(localEnabled: true),
       status: AutoBackupStatus(lastCheckedAt: DateTime(2026, 12, 8, 8)),
@@ -206,10 +207,11 @@ void main() {
     expect(local.writes, isEmpty);
 
     store.status = AutoBackupStatus(lastCheckedAt: DateTime(2026, 12, 7, 9));
-    final AutoBackupResult result =
-        await controller.runIfDue(AutoBackupTrigger.pause);
+    final AutoBackupResult result = await controller.runIfDue(
+      AutoBackupTrigger.pause,
+    );
     expect(result.ran, isTrue);
-    expect(local.writes, <String>['guanyin-auto-20261208_142530.json']);
+    expect(local.writes, <String>['lingqianji-auto-20261208_142530.json']);
     expect(store.status.lastOkLocalAt, DateTime(2026, 12, 8, 9));
     expect(store.status.lastHash, isNotEmpty);
   });
@@ -229,8 +231,9 @@ void main() {
     );
     await controller.runIfDue(AutoBackupTrigger.launch);
     expect(local.writes, hasLength(1));
-    final AutoBackupResult second =
-        await controller.runIfDue(AutoBackupTrigger.launch);
+    final AutoBackupResult second = await controller.runIfDue(
+      AutoBackupTrigger.launch,
+    );
     expect(second.ran, isFalse);
     expect(local.writes, hasLength(1));
     final AutoBackupResult forced = await controller.runIfDue(
@@ -243,7 +246,10 @@ void main() {
 
   test('两个去向都写；云端失败不推翻本机写入并留下待上传标记', () async {
     final _MemoryStore store = _MemoryStore(
-      settings: const AutoBackupSettings(localEnabled: true, cloudEnabled: true),
+      settings: const AutoBackupSettings(
+        localEnabled: true,
+        cloudEnabled: true,
+      ),
     );
     final _FakeBackup backup = _FakeBackup(_tables(1));
     final _FakeLocal local = _FakeLocal();
@@ -273,8 +279,10 @@ void main() {
       clock: () => DateTime(2026, 12, 8, 10),
     );
     backup.tables = _tables(2);
-    final AutoBackupResult result =
-        await second.runIfDue(AutoBackupTrigger.pause, force: true);
+    final AutoBackupResult result = await second.runIfDue(
+      AutoBackupTrigger.pause,
+      force: true,
+    );
     expect(result.localError, isEmpty);
     expect(result.cloudError, '连不上服务器');
     expect(local.writes, hasLength(2));
@@ -295,13 +303,17 @@ void main() {
       clock: () => DateTime(2026, 12, 8, 9),
     );
     controller.suspend();
-    final AutoBackupResult result =
-        await controller.runIfDue(AutoBackupTrigger.launch, force: true);
+    final AutoBackupResult result = await controller.runIfDue(
+      AutoBackupTrigger.launch,
+      force: true,
+    );
     expect(result.ran, isFalse);
     expect(local.writes, isEmpty);
     controller.resume();
-    final AutoBackupResult resumed =
-        await controller.runIfDue(AutoBackupTrigger.launch, force: true);
+    final AutoBackupResult resumed = await controller.runIfDue(
+      AutoBackupTrigger.launch,
+      force: true,
+    );
     expect(resumed.ran, isTrue);
   });
 }

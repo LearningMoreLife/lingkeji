@@ -1,6 +1,6 @@
 /// 应用内更新用到的地址和节奏，集中放一处，改的时候不用满仓库找。
 ///
-/// 观音灵课暂时还没有自己的发布仓库：地址默认留空，检查更新会明确返回
+/// 灵签记暂时还没有自己的发布仓库：地址默认留空，检查更新会明确返回
 /// 「未配置更新源」，不会误拿到别的应用或别的包的安装包。以后配好
 /// `latest.json` 后，通过构建参数注入或修改下面的常量即可接通。
 library;
@@ -37,11 +37,11 @@ List<String> buildManifestUrls({
 
 /// 按顺序试的清单地址：主源、CNB、R2、公开下载仓库兜底。
 List<String> get manifestUrls => buildManifestUrls(
-      primary: _manifestUrlOverride,
-      cnb: _cnbManifestUrl,
-      r2: _r2ManifestUrl,
-      mirror: kMirrorManifestUrl,
-    );
+  primary: _manifestUrlOverride,
+  cnb: _cnbManifestUrl,
+  r2: _r2ManifestUrl,
+  mirror: kMirrorManifestUrl,
+);
 
 bool get updateConfigured => manifestUrls.isNotEmpty;
 

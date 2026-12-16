@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:guanyin_lingke/models/coin_pattern.dart';
+import 'package:lingqianji/models/coin_pattern.dart';
 
 void main() {
   test('全部无字面是有效编码，未输入不算完整', () {

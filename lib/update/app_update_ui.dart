@@ -23,8 +23,9 @@ Future<void> runUpdateCheck(
   BuildContext context, {
   required bool fromSettings,
 }) async {
-  final UpdateCheck check =
-      await UpdateService.instance.check(force: fromSettings);
+  final UpdateCheck check = await UpdateService.instance.check(
+    force: fromSettings,
+  );
   if (!context.mounted) return;
 
   switch (check.status) {
@@ -115,10 +116,8 @@ Future<void> _showAvailable(
 }) async {
   final _UpdateChoice? choice = await showDialog<_UpdateChoice>(
     context: context,
-    builder: (BuildContext dialogContext) => _UpdateDialog(
-      info: info,
-      allowSkip: allowSkip,
-    ),
+    builder: (BuildContext dialogContext) =>
+        _UpdateDialog(info: info, allowSkip: allowSkip),
   );
   if (choice == null || !context.mounted) return;
 
@@ -184,7 +183,7 @@ Future<void> _showPermissionDialog(BuildContext context) async {
     builder: (BuildContext dialogContext) => AlertDialog(
       title: const Text('还需要一步'),
       content: const Text(
-        '安卓要求先在系统设置里允许「观音灵课」安装其他应用。\n\n'
+        '安卓要求先在系统设置里允许「灵签记」安装其他应用。\n\n'
         '打开开关后回到这里，再点一次「安装」就好。',
       ),
       actions: <Widget>[
@@ -356,8 +355,9 @@ class _UpdateDownloadPageState extends State<UpdateDownloadPage> {
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
-    final double progress =
-        total > 0 ? (received / total).clamp(0.0, 1.0).toDouble() : 0.0;
+    final double progress = total > 0
+        ? (received / total).clamp(0.0, 1.0).toDouble()
+        : 0.0;
 
     return Scaffold(
       appBar: AppBar(title: Text('更新到 v${widget.update.version}')),
@@ -435,10 +435,7 @@ class _UpdateDownloadPageState extends State<UpdateDownloadPage> {
                   child: const Text('安装'),
                 ),
               if (error != null) ...<Widget>[
-                FilledButton(
-                  onPressed: _retry,
-                  child: const Text('重试'),
-                ),
+                FilledButton(onPressed: _retry, child: const Text('重试')),
                 if (kDownloadPageUrl.isNotEmpty) ...<Widget>[
                   const SizedBox(height: 8),
                   const OutlinedButton(
@@ -602,31 +599,34 @@ class UpdateNotesView extends StatelessWidget {
       final bool first = i == 0;
       switch (line.kind) {
         case NoteLineKind.heading:
-          widgets.add(Padding(
-            padding: EdgeInsets.only(top: first ? 0 : 12, bottom: 2),
-            child: Text(line.text, style: heading),
-          ));
+          widgets.add(
+            Padding(
+              padding: EdgeInsets.only(top: first ? 0 : 12, bottom: 2),
+              child: Text(line.text, style: heading),
+            ),
+          );
           break;
         case NoteLineKind.bullet:
-          widgets.add(Padding(
-            padding: EdgeInsets.only(top: first ? 0 : 3),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                SizedBox(
-                  width: 14,
-                  child: Text('•', style: body),
-                ),
-                Expanded(child: Text(line.text, style: body)),
-              ],
+          widgets.add(
+            Padding(
+              padding: EdgeInsets.only(top: first ? 0 : 3),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  SizedBox(width: 14, child: Text('•', style: body)),
+                  Expanded(child: Text(line.text, style: body)),
+                ],
+              ),
             ),
-          ));
+          );
           break;
         case NoteLineKind.paragraph:
-          widgets.add(Padding(
-            padding: EdgeInsets.only(top: first ? 0 : 6),
-            child: Text(line.text, style: body),
-          ));
+          widgets.add(
+            Padding(
+              padding: EdgeInsets.only(top: first ? 0 : 6),
+              child: Text(line.text, style: body),
+            ),
+          );
           break;
       }
     }

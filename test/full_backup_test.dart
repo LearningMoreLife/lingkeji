@@ -2,16 +2,16 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:guanyin_lingke/data/app_settings_db.dart';
-import 'package:guanyin_lingke/data/backup_service.dart' as legacy;
-import 'package:guanyin_lingke/data/event_db.dart';
-import 'package:guanyin_lingke/data/full_backup_service.dart';
-import 'package:guanyin_lingke/data/record_db.dart';
-import 'package:guanyin_lingke/data/tag_db.dart';
-import 'package:guanyin_lingke/models/lesson_record.dart';
-import 'package:guanyin_lingke/models/record_event.dart';
-import 'package:guanyin_lingke/models/record_tag.dart';
-import 'package:guanyin_lingke/models/verification_status.dart';
+import 'package:lingqianji/data/app_settings_db.dart';
+import 'package:lingqianji/data/backup_service.dart' as legacy;
+import 'package:lingqianji/data/event_db.dart';
+import 'package:lingqianji/data/full_backup_service.dart';
+import 'package:lingqianji/data/record_db.dart';
+import 'package:lingqianji/data/tag_db.dart';
+import 'package:lingqianji/models/lesson_record.dart';
+import 'package:lingqianji/models/record_event.dart';
+import 'package:lingqianji/models/record_tag.dart';
+import 'package:lingqianji/models/verification_status.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -99,8 +99,10 @@ void main() {
     );
     await old.close();
 
-    final RecordDb migrated =
-        RecordDb.forTesting(databaseFactoryFfi, path: path);
+    final RecordDb migrated = RecordDb.forTesting(
+      databaseFactoryFfi,
+      path: path,
+    );
     addTearDown(migrated.close);
     final List<LessonRecord> before = await migrated.queryAll();
     expect(before.length, 1);
@@ -119,8 +121,9 @@ void main() {
     expect(loaded.tags.single.name, '工作');
 
     final Database raw = await migrated.database;
-    final List<Map<String, Object?>> settings =
-        await raw.query(kAppSettingTable);
+    final List<Map<String, Object?>> settings = await raw.query(
+      kAppSettingTable,
+    );
     expect(settings, isEmpty);
     final List<Map<String, Object?>> tableNames = await raw.rawQuery(
       "SELECT name FROM sqlite_master WHERE type='table'",
@@ -128,20 +131,22 @@ void main() {
     final Set<String> names = tableNames
         .map((Map<String, Object?> row) => row['name'] as String)
         .toSet();
-    expect(names, containsAll(<String>['tag', 'record_tag', 'event', 'app_setting']));
+    expect(
+      names,
+      containsAll(<String>['tag', 'record_tag', 'event', 'app_setting']),
+    );
   });
 
   test('标签与事件保存、查询、批量操作与删除规则', () async {
     final RecordTag work = await tagDb.create('工作');
     final RecordTag life = await tagDb.create('生活');
     expect((await tagDb.create('工作')).id, work.id);
-    final RecordEvent event = await eventDb.insert(name: '求职', description: '找工作');
+    final RecordEvent event = await eventDb.insert(
+      name: '求职',
+      description: '找工作',
+    );
     final int id = await db.insert(
-      makeRecord(
-        question: '甲',
-        eventId: event.id,
-        tags: <RecordTag>[work],
-      ),
+      makeRecord(question: '甲', eventId: event.id, tags: <RecordTag>[work]),
     );
 
     LessonRecord loaded = (await db.queryById(id))!;
@@ -171,10 +176,9 @@ void main() {
     await tagDb.delete(work.id);
     expect(await db.count(), 1);
     expect((await db.queryById(id))!.tags, isEmpty);
-    expect(
-      (await tagDb.queryAll()).map((RecordTag t) => t.id).toList(),
-      <int>[life.id],
-    );
+    expect((await tagDb.queryAll()).map((RecordTag t) => t.id).toList(), <int>[
+      life.id,
+    ]);
   });
 
   test('事件筛选区分全部、无事件和具体事件', () async {
@@ -184,15 +188,31 @@ void main() {
     final List<LessonRecord> records = await db.queryAll();
     final Set<int> existing = <int>{event.id};
     expect(
-      records.where((LessonRecord r) => const EventFilter.all().matches(r, existing)).length,
+      records
+          .where(
+            (LessonRecord r) => const EventFilter.all().matches(r, existing),
+          )
+          .length,
       2,
     );
     expect(
-      records.where((LessonRecord r) => const EventFilter.unassigned().matches(r, existing)).single.question,
+      records
+          .where(
+            (LessonRecord r) =>
+                const EventFilter.unassigned().matches(r, existing),
+          )
+          .single
+          .question,
       '无事件',
     );
     expect(
-      records.where((LessonRecord r) => EventFilter.event(event.id).matches(r, existing)).single.question,
+      records
+          .where(
+            (LessonRecord r) =>
+                EventFilter.event(event.id).matches(r, existing),
+          )
+          .single
+          .question,
       '有事件',
     );
   });
@@ -229,11 +249,10 @@ void main() {
     expect(backup.summary.events, 1);
     final Map<String, dynamic> json =
         jsonDecode(backup.toJson()) as Map<String, dynamic>;
-    expect(json['kind'], 'guanyinLingke.fullBackup');
+    expect(json['kind'], 'lingqianji.fullBackup');
     expect(json['formatVersion'], 1);
     expect(json['appVersion'], '1.0.0');
-    final Map<String, dynamic> tables =
-        json['tables'] as Map<String, dynamic>;
+    final Map<String, dynamic> tables = json['tables'] as Map<String, dynamic>;
     final List<dynamic> settingsRows =
         tables[kAppSettingTable] as List<dynamic>;
     expect(
@@ -289,10 +308,12 @@ void main() {
       throwsA(isA<FullBackupException>()),
     );
     expect(
-      () => parseBackupText(jsonEncode(<String, Object?>{
-        'kind': 'zhanchaApp.fullBackup',
-        'formatVersion': 1,
-      })),
+      () => parseBackupText(
+        jsonEncode(<String, Object?>{
+          'kind': 'zhanchaApp.fullBackup',
+          'formatVersion': 1,
+        }),
+      ),
       throwsA(isA<FullBackupException>()),
     );
     final FullBackupData data = FullBackupData(
@@ -316,13 +337,26 @@ void main() {
 
   test('只导入记录按重复键跳过，标签和事件按名称复用', () async {
     final RecordTag work = await tagDb.create('工作');
-    final RecordEvent event = await eventDb.insert(name: '求职', description: '说明');
+    final RecordEvent event = await eventDb.insert(
+      name: '求职',
+      description: '说明',
+    );
     final DateTime t1 = DateTime(2026, 12, 1, 9, 30);
     await db.insert(
-      makeRecord(question: '重复', divinedAt: t1, eventId: event.id, tags: <RecordTag>[work]),
+      makeRecord(
+        question: '重复',
+        divinedAt: t1,
+        eventId: event.id,
+        tags: <RecordTag>[work],
+      ),
     );
     await db.insert(
-      makeRecord(question: '新增', divinedAt: DateTime(2026, 12, 2, 10), eventId: event.id, tags: <RecordTag>[work]),
+      makeRecord(
+        question: '新增',
+        divinedAt: DateTime(2026, 12, 2, 10),
+        eventId: event.id,
+        tags: <RecordTag>[work],
+      ),
     );
     final FullBackupData backup = await service.collect();
     expect(backup.tableRows(RecordDb.tableName).length, 2);
@@ -351,8 +385,9 @@ void main() {
     expect(result.createdEvents, 0);
     final List<LessonRecord> records = await db.queryAll();
     expect(records.length, 2);
-    final LessonRecord added =
-        records.singleWhere((LessonRecord r) => r.question == '新增');
+    final LessonRecord added = records.singleWhere(
+      (LessonRecord r) => r.question == '新增',
+    );
     expect(added.tags.single.id, localWork.id);
     expect(added.eventId, localEvent.id);
   });
@@ -365,7 +400,13 @@ void main() {
       records,
       exportedAt: DateTime(2026, 12, 15, 15, 30),
     );
-    final FullBackupData data = parseBackupText(text);
+    const String oldKind = '"kind": "guanyinLingke.backup"';
+    final String oldText = text.replaceFirst(
+      '"kind": "lingqianji.backup"',
+      oldKind,
+    );
+    expect(oldText, isNot(text));
+    final FullBackupData data = parseBackupText(oldText);
     expect(data.summary.records, 1);
     expect(data.summary.tags, 0);
     expect(data.tableRows(RecordDb.tableName).single['question'], '旧备份');
@@ -374,16 +415,16 @@ void main() {
   test('备份文件名前缀和类型识别', () {
     expect(
       backupFileName(DateTime(2026, 12, 15, 15, 30, 0)),
-      'guanyin-backup-20261215_153000.json',
+      'lingqianji-backup-20261215_153000.json',
     );
     expect(
       autoBackupFileName(DateTime(2026, 12, 15, 15, 30, 0)),
-      'guanyin-auto-20261215_153000.json',
+      'lingqianji-auto-20261215_153000.json',
     );
     expect(
-      backupFileTimeFromName('guanyin-before-restore-20261215_153000.json'),
+      backupFileTimeFromName('lingqianji-before-restore-20261215_153000.json'),
       DateTime(2026, 12, 15, 15, 30, 0),
     );
-    expect(backupFileTimeFromName('guanyin-backup-bad.json'), isNull);
+    expect(backupFileTimeFromName('lingqianji-backup-bad.json'), isNull);
   });
 }

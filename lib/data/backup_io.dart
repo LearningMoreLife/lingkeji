@@ -18,7 +18,7 @@ Future<void> shareBackupFile(String fileName, String content) async {
     ShareParams(
       files: <XFile>[file],
       fileNameOverrides: <String>[fileName],
-      subject: '观音灵课备份',
+      subject: '灵签记备份',
     ),
   );
 }

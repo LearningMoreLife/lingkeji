@@ -5,7 +5,7 @@ plugins {
 }
 
 android {
-    namespace = "com.guanyin.lingke"
+    namespace = "com.zhanbu.lingqianji"
     compileSdk = flutter.compileSdkVersion
     // 使用本机已安装的 Build-Tools，避免构建时临时从网络下载
     buildToolsVersion = "35.0.0"
@@ -18,7 +18,7 @@ android {
 
     defaultConfig {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.guanyin.lingke"
+        applicationId = "com.zhanbu.lingqianji"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion

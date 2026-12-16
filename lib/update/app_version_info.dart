@@ -3,7 +3,7 @@ import 'dart:ffi';
 /// 把 Dart 运行时的 ABI 翻成 Release 包里那个名字。
 ///
 /// 设置页显示的 ABI 是给用户对暗号用的：报问题时说「我装的是 arm64-v8a 那个」，
-/// 正好对上 Release 里 `guanyin-arm64-v8a-release-v2.3.0.apk` 的文件名，
+/// 正好对上 Release 里 `lingqianji-arm64-v8a-release-v2.3.0.apk` 的文件名，
 /// 比 versionCode 里的 2012 好懂。不是 Android（桌面调试、CI 测试）就返回 null，
 /// 界面上少这一段，不影响版本号本身。
 String? androidAbiLabel(Abi abi) {

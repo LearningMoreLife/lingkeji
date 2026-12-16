@@ -13,7 +13,10 @@ import 'backup_service.dart' as legacy;
 import 'record_db.dart';
 
 /// 备份文件的类型标记，恢复时先认这个，免得把旧格式或别的 App 的 JSON 当备份。
-const String kFullBackupKind = 'guanyinLingke.fullBackup';
+const String kFullBackupKind = 'lingqianji.fullBackup';
+
+/// 旧版（观音灵课时期）整份备份类型，仅用于兼容读取。
+const String kLegacyFullBackupKind = 'guanyinLingke.fullBackup';
 
 /// 当前快照格式版本。字段名和表结构变了才需要加，读到更大的版本拒绝恢复。
 const int kFullBackupFormatVersion = 1;
@@ -51,9 +54,9 @@ const List<String> _restoreInsertOrder = <String>[
   kRecordTagTable,
 ];
 
-const String kManualBackupFilePrefix = 'guanyin-backup-';
-const String kAutoBackupFilePrefix = 'guanyin-auto-';
-const String kRecoveryCopyFilePrefix = 'guanyin-before-restore-';
+const String kManualBackupFilePrefix = 'lingqianji-backup-';
+const String kAutoBackupFilePrefix = 'lingqianji-auto-';
+const String kRecoveryCopyFilePrefix = 'lingqianji-before-restore-';
 
 String backupFileName(DateTime time) =>
     '$kManualBackupFilePrefix${_backupFileStamp(time)}.json';
@@ -69,7 +72,8 @@ String _backupFileStamp(DateTime time) {
 
 DateTime? backupFileTimeFromName(String name) {
   final RegExpMatch? match = RegExp(
-    r'^(?:guanyin-backup-|guanyin-auto-|guanyin-before-restore-)'
+    r'^(?:lingqianji-backup-|lingqianji-auto-|lingqianji-before-restore-|'
+    r'guanyin-backup-|guanyin-auto-|guanyin-before-restore-)'
     r'(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})(\d{2})\.json$',
   ).firstMatch(name);
   if (match == null) return null;
@@ -87,7 +91,7 @@ DateTime? backupFileTimeFromName(String name) {
   return parsed;
 }
 
-/// 读取任意一份观音灵课备份：新整份格式或旧 v1 记录格式。
+/// 读取任意一份本应用的备份：新整份格式或旧 v1 记录格式。
 FullBackupData parseBackupText(String content) {
   Object? decoded;
   try {
@@ -95,9 +99,13 @@ FullBackupData parseBackupText(String content) {
   } catch (_) {
     throw const FullBackupException('备份文件内容已损坏，无法读取。');
   }
-  if (decoded is Map && decoded['kind'] == legacy.kBackupKind) {
+  if (decoded is Map &&
+      (decoded['kind'] == legacy.kBackupKind ||
+          decoded['kind'] == legacy.kLegacyBackupKind)) {
     try {
-      return FullBackupData.fromLegacy(legacy.BackupService().parseJson(content));
+      return FullBackupData.fromLegacy(
+        legacy.BackupService().parseJson(content),
+      );
     } on legacy.BackupException catch (e) {
       throw FullBackupException(e.message);
     }
@@ -150,8 +158,7 @@ class BackupSummary {
     return parts.isEmpty ? '没有数据' : parts.join(' · ');
   }
 
-  String get fullContentLabel =>
-      '$records 条记录 · $tags 个标签 · $events 个事件';
+  String get fullContentLabel => '$records 条记录 · $tags 个标签 · $events 个事件';
 }
 
 class FullBackupException implements Exception {
@@ -197,14 +204,14 @@ class FullBackupData {
     this.appVersion = '',
     this.formatVersion = kFullBackupFormatVersion,
   }) : tables = Map<String, List<Map<String, Object?>>>.unmodifiable(
-          tables.map(
-            (String key, List<Map<String, Object?>> value) =>
-                MapEntry<String, List<Map<String, Object?>>>(
-              key,
-              List<Map<String, Object?>>.unmodifiable(value),
-            ),
-          ),
-        );
+         tables.map(
+           (String key, List<Map<String, Object?>> value) =>
+               MapEntry<String, List<Map<String, Object?>>>(
+                 key,
+                 List<Map<String, Object?>>.unmodifiable(value),
+               ),
+         ),
+       );
 
   final Map<String, List<Map<String, Object?>>> tables;
   final DateTime exportedAt;
@@ -215,13 +222,13 @@ class FullBackupData {
       tables[table] ?? const <Map<String, Object?>>[];
 
   BackupSummary get summary => BackupSummary(
-        exportedAt: exportedAt,
-        appVersion: appVersion,
-        formatVersion: formatVersion,
-        records: tableRows(RecordDb.tableName).length,
-        tags: tableRows(kTagTable).length,
-        events: tableRows(kEventTable).length,
-      );
+    exportedAt: exportedAt,
+    appVersion: appVersion,
+    formatVersion: formatVersion,
+    records: tableRows(RecordDb.tableName).length,
+    tags: tableRows(kTagTable).length,
+    events: tableRows(kEventTable).length,
+  );
 
   String toJson() {
     return jsonEncode(<String, Object?>{
@@ -236,11 +243,11 @@ class FullBackupData {
   String tablesFingerprintSource() => jsonEncode(_contentTables);
 
   Map<String, Object?> get _contentTables => <String, Object?>{
-        for (final String table in kFullBackupTables)
-          table: table == kAppSettingTable
-              ? withoutDeviceLocalSettings(tableRows(table))
-              : tableRows(table),
-      };
+    for (final String table in kFullBackupTables)
+      table: table == kAppSettingTable
+          ? withoutDeviceLocalSettings(tableRows(table))
+          : tableRows(table),
+  };
 
   static FullBackupData fromJson(String source) {
     Object? decoded;
@@ -257,7 +264,8 @@ class FullBackupData {
         entry.key.toString(): entry.value,
     };
 
-    if (root['kind'] != kFullBackupKind) {
+    if (root['kind'] != kFullBackupKind &&
+        root['kind'] != kLegacyFullBackupKind) {
       throw const FullBackupException('这份文件不是本 App 的完整备份。');
     }
 
@@ -295,14 +303,16 @@ class FullBackupData {
     }
 
     final Object? rawExportedAt = root['exportedAt'];
-    final DateTime? exportedAt =
-        rawExportedAt is String ? DateTime.tryParse(rawExportedAt) : null;
+    final DateTime? exportedAt = rawExportedAt is String
+        ? DateTime.tryParse(rawExportedAt)
+        : null;
     if (exportedAt == null) {
       throw const FullBackupException('这份文件不是本 App 的完整备份。');
     }
 
-    final String appVersion =
-        root['appVersion'] is String ? root['appVersion']! as String : '';
+    final String appVersion = root['appVersion'] is String
+        ? root['appVersion']! as String
+        : '';
 
     return FullBackupData(
       tables: tables,
@@ -319,9 +329,7 @@ class FullBackupData {
       records.add(record.toDbMap(includeId: true));
     }
     return FullBackupData(
-      tables: <String, List<Map<String, Object?>>>{
-        RecordDb.tableName: records,
-      },
+      tables: <String, List<Map<String, Object?>>>{RecordDb.tableName: records},
       exportedAt: data.exportedAt,
     );
   }
@@ -351,7 +359,7 @@ abstract class FullBackupApi {
 
 class FullBackupService implements FullBackupApi {
   FullBackupService({Future<Database> Function()? database})
-      : _database = database ?? (() => RecordDb.instance.database);
+    : _database = database ?? (() => RecordDb.instance.database);
 
   static final FullBackupService instance = FullBackupService();
 
@@ -382,19 +390,21 @@ class FullBackupService implements FullBackupApi {
     try {
       final Database db = await _db;
       final DateTime exportedAt = DateTime.now();
-      final Map<String, List<Map<String, Object?>>> tables =
-          await db.transaction((Transaction txn) async {
-        final Map<String, List<Map<String, Object?>>> result =
-            <String, List<Map<String, Object?>>>{};
-        for (final String table in kFullBackupTables) {
-          final List<Map<String, Object?>> rows =
-              await txn.query(table, orderBy: _tableOrderBy[table]);
-          result[table] = table == kAppSettingTable
-              ? withoutDeviceLocalSettings(rows)
-              : rows;
-        }
-        return result;
-      });
+      final Map<String, List<Map<String, Object?>>> tables = await db
+          .transaction((Transaction txn) async {
+            final Map<String, List<Map<String, Object?>>> result =
+                <String, List<Map<String, Object?>>>{};
+            for (final String table in kFullBackupTables) {
+              final List<Map<String, Object?>> rows = await txn.query(
+                table,
+                orderBy: _tableOrderBy[table],
+              );
+              result[table] = table == kAppSettingTable
+                  ? withoutDeviceLocalSettings(rows)
+                  : rows;
+            }
+            return result;
+          });
       return FullBackupData(
         tables: tables,
         exportedAt: exportedAt,
@@ -413,8 +423,10 @@ class FullBackupService implements FullBackupApi {
       return await db.transaction((Transaction txn) async {
         final List<Map<String, Object?>> localSettings =
             (await txn.query(kAppSettingTable))
-                .where((Map<String, Object?> row) =>
-                    isDeviceLocalSettingKey((row['key'] as String?) ?? ''))
+                .where(
+                  (Map<String, Object?> row) =>
+                      isDeviceLocalSettingKey((row['key'] as String?) ?? ''),
+                )
                 .toList();
 
         for (final String table in _restoreClearOrder) {
@@ -446,9 +458,7 @@ class FullBackupService implements FullBackupApi {
         debugPrint('覆盖恢复失败：SQLite ${e.getResultCode()}\n$stack');
         if (e.isNoSuchTableError() ||
             e.toString().contains('has no column named ')) {
-          throw const FullBackupException(
-            '这份备份与当前版本的数据结构不兼容，本机数据没有改动。',
-          );
+          throw const FullBackupException('这份备份与当前版本的数据结构不兼容，本机数据没有改动。');
         }
       } else {
         debugPrint('覆盖恢复失败：$e\n$stack');
@@ -469,8 +479,9 @@ class FullBackupService implements FullBackupApi {
           if (id != null && name.isNotEmpty) backupTagNames[id] = name;
         }
         final Map<int, List<int>> backupRecordTags = <int, List<int>>{};
-        for (final Map<String, Object?> row
-            in data.tableRows(kRecordTagTable)) {
+        for (final Map<String, Object?> row in data.tableRows(
+          kRecordTagTable,
+        )) {
           final int? recordId = _readIntOrNull(row['record_id']);
           final int? tagId = _readIntOrNull(row['tag_id']);
           if (recordId == null || tagId == null) continue;
@@ -497,14 +508,16 @@ class FullBackupService implements FullBackupApi {
         }
 
         final Set<String> existingKeys = <String>{};
-        for (final Map<String, Object?> row
-            in await txn.query(RecordDb.tableName)) {
+        for (final Map<String, Object?> row in await txn.query(
+          RecordDb.tableName,
+        )) {
           existingKeys.add(duplicateKey(LessonRecord.fromDbMap(row)));
         }
 
         int duplicates = 0;
-        final List<Map<String, Object?>> rows =
-            data.tableRows(RecordDb.tableName);
+        final List<Map<String, Object?>> rows = data.tableRows(
+          RecordDb.tableName,
+        );
         final List<_MergeCandidate> candidates = <_MergeCandidate>[];
         for (int index = 0; index < rows.length; index++) {
           final Map<String, Object?> row = rows[index];
@@ -514,13 +527,15 @@ class FullBackupService implements FullBackupApi {
             continue;
           }
           final int? backupId = _readIntOrNull(row['id']);
-          candidates.add(_MergeCandidate(
-            order: index,
-            record: record,
-            tagIds: backupId == null
-                ? const <int>[]
-                : (backupRecordTags[backupId] ?? const <int>[]),
-          ));
+          candidates.add(
+            _MergeCandidate(
+              order: index,
+              record: record,
+              tagIds: backupId == null
+                  ? const <int>[]
+                  : (backupRecordTags[backupId] ?? const <int>[]),
+            ),
+          );
         }
 
         candidates.sort((_MergeCandidate a, _MergeCandidate b) {
@@ -538,10 +553,9 @@ class FullBackupService implements FullBackupApi {
             if (name.isEmpty) continue;
             int? localId = localTagIds[name];
             if (localId == null) {
-              localId = await txn.insert(
-                kTagTable,
-                <String, Object?>{'name': name},
-              );
+              localId = await txn.insert(kTagTable, <String, Object?>{
+                'name': name,
+              });
               localTagIds[name] = localId;
               createdTags++;
             }
@@ -562,7 +576,8 @@ class FullBackupService implements FullBackupApi {
                   'description': backupEvent?['description'],
                   'is_archived':
                       _readIntOrNull(backupEvent?['is_archived']) ?? 0,
-                  'created_at': _readIntOrNull(backupEvent?['created_at']) ??
+                  'created_at':
+                      _readIntOrNull(backupEvent?['created_at']) ??
                       DateTime.now().millisecondsSinceEpoch,
                 });
                 localEvents[name] = <String, Object?>{
@@ -580,10 +595,10 @@ class FullBackupService implements FullBackupApi {
           values['event_id'] = eventId;
           final int recordId = await txn.insert(RecordDb.tableName, values);
           for (final int tagId in tagIds) {
-            await txn.insert(
-              kRecordTagTable,
-              <String, Object?>{'record_id': recordId, 'tag_id': tagId},
-            );
+            await txn.insert(kRecordTagTable, <String, Object?>{
+              'record_id': recordId,
+              'tag_id': tagId,
+            });
           }
           imported++;
         }
@@ -625,8 +640,7 @@ class FullBackupService implements FullBackupApi {
         value <= legacy.kMaxRecordTimestampMs;
     if (rawId is! int ||
         rawId <= 0 ||
-        (rawPack != null &&
-            (rawPack is! String || rawPack.trim().isEmpty)) ||
+        (rawPack != null && (rawPack is! String || rawPack.trim().isEmpty)) ||
         rawLesson is! int ||
         rawLesson < 1 ||
         rawLesson > 1000 ||
@@ -640,8 +654,9 @@ class FullBackupService implements FullBackupApi {
   }
 
   Future<int> _count(Database db, String table) async {
-    final List<Map<String, Object?>> rows =
-        await db.rawQuery('SELECT COUNT(*) AS total FROM $table');
+    final List<Map<String, Object?>> rows = await db.rawQuery(
+      'SELECT COUNT(*) AS total FROM $table',
+    );
     return _readIntOrNull(rows.isEmpty ? null : rows.first['total']) ?? 0;
   }
 

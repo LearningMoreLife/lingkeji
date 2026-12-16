@@ -117,8 +117,8 @@ class _BackupPageState extends State<BackupPage> {
     final Future<BackupSettings> settingsFuture =
         (widget.loadSettings ?? loadBackupSettings)();
     final Future<BackupSummary> summaryFuture = _api.currentSummary();
-    final Future<AutoBackupSettings> autoSettingsFuture =
-        _autoStore.loadSettings();
+    final Future<AutoBackupSettings> autoSettingsFuture = _autoStore
+        .loadSettings();
     final Future<AutoBackupStatus> autoStatusFuture = _autoStore.loadStatus();
 
     BackupSettings? nextSettings;
@@ -202,8 +202,10 @@ class _BackupPageState extends State<BackupPage> {
       builder: (BuildContext dialogContext) => AlertDialog(
         title: Text(title),
         scrollable: true,
-        content:
-            Text(message, style: const TextStyle(fontSize: 15, height: 1.5)),
+        content: Text(
+          message,
+          style: const TextStyle(fontSize: 15, height: 1.5),
+        ),
         actions: <Widget>[
           TextButton(
             onPressed: () {
@@ -284,8 +286,8 @@ class _BackupPageState extends State<BackupPage> {
       await _showMessage(
         '没有存储权限',
         'Android 9 及以下要把备份写进手机，需要存储权限。'
-        '请允许后再试；如果系统不再弹出授权，可以到系统设置 → 应用 → '
-        '观音灵课 → 权限里手动打开存储权限。',
+            '请允许后再试；如果系统不再弹出授权，可以到系统设置 → 应用 → '
+            '灵签记 → 权限里手动打开存储权限。',
       );
       return false;
     } catch (e) {
@@ -303,7 +305,7 @@ class _BackupPageState extends State<BackupPage> {
         title: const Text('备份到手机里'),
         scrollable: true,
         content: const Text(
-          '自动备份会写进手机的 Download/观音备份 文件夹。\n\n'
+          '自动备份会写进手机的 Download/灵签记备份 文件夹。\n\n'
           '· 只往这个文件夹写，不读取手机上的其它文件\n'
           '· 卸载 App 后，这些备份仍然保留\n'
           '· 可以随时回这里关掉\n\n'
@@ -389,9 +391,9 @@ class _BackupPageState extends State<BackupPage> {
         debugPrint('记录手动备份状态失败：$e');
       }
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('已备份到本机：$fileName')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('已备份到本机：$fileName')));
     } on LocalBackupException catch (e) {
       if (!mounted) return;
       await _showMessage('备份到本机失败', e.message);
@@ -415,8 +417,11 @@ class _BackupPageState extends State<BackupPage> {
       busy = true;
     });
     try {
-      final FullBackupData data =
-          await runWithProgress<FullBackupData>(context, '正在整理数据…', _collect);
+      final FullBackupData data = await runWithProgress<FullBackupData>(
+        context,
+        '正在整理数据…',
+        _collect,
+      );
       final String fileName = backupFileName(data.exportedAt);
       await (widget.shareBackup ?? shareBackupFile)(fileName, data.toJson());
     } catch (e) {
@@ -474,9 +479,9 @@ class _BackupPageState extends State<BackupPage> {
         debugPrint('记录手动备份状态失败：$e');
       }
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('已备份到云端：$fileName')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('已备份到云端：$fileName')));
     } catch (e) {
       debugPrint('上传云端备份失败：$e');
       if (!mounted) return;
@@ -512,10 +517,8 @@ class _BackupPageState extends State<BackupPage> {
     if (!_actionsEnabled || current == null || !current.isConfigured) return;
     await Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
-        builder: (BuildContext context) => CloudBackupPage(
-          settings: current,
-          restoreFlow: widget.restoreFlow,
-        ),
+        builder: (BuildContext context) =>
+            CloudBackupPage(settings: current, restoreFlow: widget.restoreFlow),
       ),
     );
     if (!mounted) return;
@@ -542,16 +545,12 @@ class _BackupPageState extends State<BackupPage> {
               child: InlineErrorBanner(message: loadError!, onRetry: _load),
             ),
           _buildOverviewCard(context),
-          _buildSectionHeader(
-            context,
-            '备份数据',
-            '存一份完整快照，记录、标签、事件和设置都在里面',
-          ),
+          _buildSectionHeader(context, '备份数据', '存一份完整快照，记录、标签、事件和设置都在里面'),
           ListTile(
             key: const ValueKey<String>('backup-save-local-tile'),
             leading: const Icon(Icons.save_alt_outlined),
             title: const Text('备份到本机'),
-            subtitle: const Text('写进 Download/观音备份，卸载后仍在'),
+            subtitle: const Text('写进 Download/灵签记备份，卸载后仍在'),
             trailing: const Icon(Icons.chevron_right),
             onTap: _actionsEnabled ? _saveToLocalNow : null,
           ),
@@ -595,16 +594,12 @@ class _BackupPageState extends State<BackupPage> {
             trailing: const Icon(Icons.chevron_right),
             onTap: _actionsEnabled ? _shareBackup : null,
           ),
-          _buildSectionHeader(
-            context,
-            '恢复数据',
-            '选一份备份，确认是替换本机数据还是只追加记录',
-          ),
+          _buildSectionHeader(context, '恢复数据', '选一份备份，确认是替换本机数据还是只追加记录'),
           ListTile(
             key: const ValueKey<String>('backup-restore-local-tile'),
             leading: const Icon(Icons.settings_backup_restore),
             title: const Text('恢复本机备份'),
-            subtitle: const Text('打开 Download/观音备份，也可以从其他位置选'),
+            subtitle: const Text('打开 Download/灵签记备份，也可以从其他位置选'),
             trailing: const Icon(Icons.chevron_right),
             onTap: _actionsEnabled ? _openLocalRestore : null,
           ),
@@ -648,13 +643,11 @@ class _BackupPageState extends State<BackupPage> {
   Widget _buildOverviewCard(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final ColorScheme colors = theme.colorScheme;
-    final TextStyle labelStyle = theme.textTheme.bodySmall?.copyWith(
-          color: colors.onSurfaceVariant,
-        ) ??
+    final TextStyle labelStyle =
+        theme.textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant) ??
         const TextStyle(fontSize: 12);
-    final TextStyle valueStyle = theme.textTheme.bodyMedium?.copyWith(
-          height: 1.45,
-        ) ??
+    final TextStyle valueStyle =
+        theme.textTheme.bodyMedium?.copyWith(height: 1.45) ??
         const TextStyle(fontSize: 14, height: 1.45);
 
     final String autoLine = _autoOverviewText();
@@ -670,16 +663,15 @@ class _BackupPageState extends State<BackupPage> {
           children: <Widget>[
             Text('本机数据', style: labelStyle),
             const SizedBox(height: 2),
-            Text(
-              summary?.fullContentLabel ?? '正在统计…',
-              style: valueStyle,
-            ),
+            Text(summary?.fullContentLabel ?? '正在统计…', style: valueStyle),
             Divider(height: 18, color: colors.outlineVariant),
             Text('自动备份', style: labelStyle),
             const SizedBox(height: 2),
             Text(
               autoLine,
-              style: autoProblem ? valueStyle.copyWith(color: colors.error) : valueStyle,
+              style: autoProblem
+                  ? valueStyle.copyWith(color: colors.error)
+                  : valueStyle,
             ),
           ],
         ),
@@ -703,8 +695,12 @@ class _BackupPageState extends State<BackupPage> {
     if (settingsNow == null || status == null) return '正在读取…';
     if (!settingsNow.anyEnabled) return '未开启，数据只在你手动备份时保存';
 
-    final DateTime? local = settingsNow.localEnabled ? status.lastOkLocalAt : null;
-    final DateTime? cloud = settingsNow.cloudEnabled ? status.lastOkCloudAt : null;
+    final DateTime? local = settingsNow.localEnabled
+        ? status.lastOkLocalAt
+        : null;
+    final DateTime? cloud = settingsNow.cloudEnabled
+        ? status.lastOkCloudAt
+        : null;
     final DateTime? latest = _latestOf(local, cloud);
 
     if (_hasAutoProblem()) {
@@ -737,16 +733,12 @@ class _BackupPageState extends State<BackupPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        _buildSectionHeader(
-          context,
-          '自动备份',
-          '重新启动 App 时检查一次；不在后台运行，也不要通知权限',
-        ),
+        _buildSectionHeader(context, '自动备份', '重新启动 App 时检查一次；不在后台运行，也不要通知权限'),
         SwitchListTile(
           key: const ValueKey<String>('backup-auto-local-switch'),
           secondary: const Icon(Icons.smartphone_outlined),
           title: const Text('自动备份到本机'),
-          subtitle: const Text('写进 Download/观音备份，保留 180 天'),
+          subtitle: const Text('写进 Download/灵签记备份，保留 180 天'),
           value: current.localEnabled,
           onChanged: _actionsEnabled ? _toggleAutoLocal : null,
         ),
@@ -755,9 +747,7 @@ class _BackupPageState extends State<BackupPage> {
           key: const ValueKey<String>('backup-auto-cloud-switch'),
           secondary: const Icon(Icons.cloud_sync_outlined),
           title: const Text('自动备份到 WebDAV'),
-          subtitle: Text(
-            configured ? '按节奏传到自己的服务器，保留 30 天' : '先在上面配置 WebDAV',
-          ),
+          subtitle: Text(configured ? '按节奏传到自己的服务器，保留 30 天' : '先在上面配置 WebDAV'),
           value: current.cloudEnabled,
           onChanged: (_actionsEnabled && configured) ? _toggleAutoCloud : null,
         ),
@@ -775,8 +765,7 @@ class _BackupPageState extends State<BackupPage> {
             key: const ValueKey<String>('backup-auto-schedule-dropdown'),
             value: current.schedule,
             underline: const SizedBox.shrink(),
-            dropdownColor:
-                LingkeSurface.card(Theme.of(context).colorScheme),
+            dropdownColor: LingkeSurface.card(Theme.of(context).colorScheme),
             borderRadius: BorderRadius.circular(kLingkeMenuRadius),
             onChanged: (_actionsEnabled && anyEnabled)
                 ? (AutoBackupSchedule? next) {
@@ -815,7 +804,8 @@ class _BackupPageState extends State<BackupPage> {
     final bool manual = destination == BackupDestination.local
         ? status.lastOkLocalManual
         : status.lastOkCloudManual;
-    final bool pending = destination == BackupDestination.cloud &&
+    final bool pending =
+        destination == BackupDestination.cloud &&
         status.pendingCloud &&
         settingsNow.cloudEnabled;
 
@@ -827,9 +817,7 @@ class _BackupPageState extends State<BackupPage> {
     if (!enabled) {
       icon = Icons.pause_circle_outline;
       color = colors.onSurfaceVariant;
-      text = at == null
-          ? '已关闭'
-          : '已关闭 · 上次成功 ${formatRecordTime(at)}';
+      text = at == null ? '已关闭' : '已关闭 · 上次成功 ${formatRecordTime(at)}';
     } else if (error.isNotEmpty) {
       icon = Icons.error_outline;
       color = colors.error;
@@ -854,10 +842,8 @@ class _BackupPageState extends State<BackupPage> {
       text = '最近成功：${formatRecordTime(at)} · ${manual ? '手动' : '自动'}';
     }
 
-    final TextStyle style = theme.textTheme.bodySmall?.copyWith(
-          color: color,
-          height: 1.4,
-        ) ??
+    final TextStyle style =
+        theme.textTheme.bodySmall?.copyWith(color: color, height: 1.4) ??
         TextStyle(fontSize: 12, color: color);
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),

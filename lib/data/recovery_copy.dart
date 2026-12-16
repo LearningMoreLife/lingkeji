@@ -6,7 +6,7 @@ import 'package:path_provider/path_provider.dart';
 import 'full_backup_service.dart';
 import 'local_backup_store.dart';
 
-/// 恢复前副本的文件名：`guanyin-before-restore-20261208_143215.json`
+/// 恢复前副本的文件名：`lingqianji-before-restore-20261208_143215.json`
 String recoveryCopyFileName(DateTime time) {
   String two(int value) => value.toString().padLeft(2, '0');
   return '$kRecoveryCopyFilePrefix${time.year}${two(time.month)}'
@@ -16,7 +16,7 @@ String recoveryCopyFileName(DateTime time) {
 
 /// 这份副本最后落在哪里。
 enum RecoveryCopyPlace {
-  /// 手机的 Download/观音备份，用户看得见、能拷走，卸载后仍在
+  /// 手机的 Download/灵签记备份，用户看得见、能拷走，卸载后仍在
   download,
 
   /// App 私有目录：只在公共目录写不进去时兜底，卸载或清除数据后消失
@@ -71,8 +71,9 @@ class RecoveryCopyStore implements RecoveryCopyApi {
 
   Future<Directory> _privateDir() async {
     final Future<Directory> Function()? custom = directory;
-    final Directory base =
-        custom != null ? await custom() : await getApplicationDocumentsDirectory();
+    final Directory base = custom != null
+        ? await custom()
+        : await getApplicationDocumentsDirectory();
     final Directory dir = Directory(
       '${base.path}${Platform.pathSeparator}$_privateFolderName',
     );
@@ -83,10 +84,7 @@ class RecoveryCopyStore implements RecoveryCopyApi {
   }
 
   @override
-  Future<RecoveryCopyPlacement> write(
-    String fileName,
-    List<int> bytes,
-  ) async {
+  Future<RecoveryCopyPlacement> write(String fileName, List<int> bytes) async {
     Object? publicError;
     try {
       await (localStore ?? const LocalBackupStore()).write(fileName, bytes);
@@ -101,8 +99,7 @@ class RecoveryCopyStore implements RecoveryCopyApi {
 
     try {
       final Directory dir = await _privateDir();
-      final File file =
-          File('${dir.path}${Platform.pathSeparator}$fileName');
+      final File file = File('${dir.path}${Platform.pathSeparator}$fileName');
       await file.writeAsBytes(bytes, flush: true);
       return RecoveryCopyPlacement(
         fileName: fileName,
@@ -141,8 +138,8 @@ class RecoveryCopyStore implements RecoveryCopyApi {
       entries.sort(
         (LocalBackupEntry a, LocalBackupEntry b) =>
             (b.modifiedAt ?? DateTime(1970)).compareTo(
-          a.modifiedAt ?? DateTime(1970),
-        ),
+              a.modifiedAt ?? DateTime(1970),
+            ),
       );
       return entries;
     } catch (e) {

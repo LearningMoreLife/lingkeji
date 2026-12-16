@@ -1,10 +1,10 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:guanyin_lingke/data/backup_service.dart';
-import 'package:guanyin_lingke/data/record_db.dart';
-import 'package:guanyin_lingke/models/lesson_record.dart';
-import 'package:guanyin_lingke/models/verification_status.dart';
+import 'package:lingqianji/data/backup_service.dart';
+import 'package:lingqianji/data/record_db.dart';
+import 'package:lingqianji/models/lesson_record.dart';
+import 'package:lingqianji/models/verification_status.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 void main() {
@@ -39,19 +39,21 @@ void main() {
 
   test('导出结构包含固定标识、版本、课本次版本与全部记录字段', () {
     final Map<String, dynamic> json = decodedBackup(<LessonRecord>[record()]);
-    expect(json['kind'], 'guanyinLingke.backup');
+    expect(json['kind'], 'lingqianji.backup');
     expect(json['formatVersion'], 1);
     expect(json['edition'], 'guanyin_lingke_32');
     expect(json['exportedAt'], isA<String>());
     final List<dynamic> records = json['records'] as List<dynamic>;
-    final Map<String, dynamic> first =
-        records.first as Map<String, dynamic>;
+    final Map<String, dynamic> first = records.first as Map<String, dynamic>;
     expect(first['id'], 1);
     expect(first['lesson_id'], 20);
     expect(first['question'], '所问事项');
     expect(first['verification'], 1);
     expect(first['note'], '个人备注');
-    expect(first['divined_at'], DateTime(2026, 12, 15, 15, 30).millisecondsSinceEpoch);
+    expect(
+      first['divined_at'],
+      DateTime(2026, 12, 15, 15, 30).millisecondsSinceEpoch,
+    );
     expect(first['created_at'], isA<int>());
     expect(first['updated_at'], isA<int>());
     expect(first.keys.toSet(), <String>{
@@ -69,7 +71,7 @@ void main() {
   test('导出文件名按时间生成', () {
     expect(
       backupFileName(DateTime(2026, 12, 15, 15, 30, 0)),
-      'guanyin-backup-20261215_153000.json',
+      'lingqianji-backup-20261215_153000.json',
     );
   });
 
@@ -92,6 +94,19 @@ void main() {
     expect(parsed.records[1].id, 2);
   });
 
+  test('旧版 guanyinLingke.backup 标识的备份仍可解析', () {
+    final String text = BackupService().buildJson(
+      const <LessonRecord>[],
+      exportedAt: DateTime(2026, 12, 15),
+    );
+    final String oldText = text.replaceFirst(
+      '"kind": "lingqianji.backup"',
+      '"kind": "guanyinLingke.backup"',
+    );
+    expect(oldText, isNot(text));
+    expect(BackupService().parseJson(oldText).records, isEmpty);
+  });
+
   test('空备份可以导出与解析', () {
     final String text = BackupService().buildJson(
       const <LessonRecord>[],
@@ -102,14 +117,8 @@ void main() {
 
   test('损坏的 JSON 与其它应用备份被拒绝', () {
     final BackupService service = BackupService();
-    expect(
-      () => service.parseJson('{broken'),
-      throwsA(isA<BackupException>()),
-    );
-    expect(
-      () => service.parseJson('[]'),
-      throwsA(isA<BackupException>()),
-    );
+    expect(() => service.parseJson('{broken'), throwsA(isA<BackupException>()));
+    expect(() => service.parseJson('[]'), throwsA(isA<BackupException>()));
 
     final Map<String, dynamic> other = decodedBackup(<LessonRecord>[record()]);
     other['kind'] = 'zhancha.counter.backup';
@@ -119,7 +128,7 @@ void main() {
         isA<BackupException>().having(
           (BackupException e) => e.message,
           'message',
-          contains('不是观音灵课'),
+          contains('不是灵签记'),
         ),
       ),
     );
@@ -143,47 +152,81 @@ void main() {
   test('记录字段、课号、应验状态与主键必须合法', () {
     final BackupService service = BackupService();
 
-    Map<String, dynamic> withRecord(void Function(Map<String, dynamic>) mutate) {
+    Map<String, dynamic> withRecord(
+      void Function(Map<String, dynamic>) mutate,
+    ) {
       final Map<String, dynamic> json = decodedBackup(<LessonRecord>[record()]);
       mutate((json['records'] as List<dynamic>).first as Map<String, dynamic>);
       return json;
     }
 
     expect(
-      () => service.parseJson(jsonEncode(withRecord((Map<String, dynamic> r) => r['lesson_id'] = 33))),
+      () => service.parseJson(
+        jsonEncode(withRecord((Map<String, dynamic> r) => r['lesson_id'] = 33)),
+      ),
       throwsA(isA<BackupException>()),
     );
     expect(
-      () => service.parseJson(jsonEncode(withRecord((Map<String, dynamic> r) => r['verification'] = 3))),
+      () => service.parseJson(
+        jsonEncode(
+          withRecord((Map<String, dynamic> r) => r['verification'] = 3),
+        ),
+      ),
       throwsA(isA<BackupException>()),
     );
     expect(
-      () => service.parseJson(jsonEncode(withRecord((Map<String, dynamic> r) => r['verification'] = '1'))),
+      () => service.parseJson(
+        jsonEncode(
+          withRecord((Map<String, dynamic> r) => r['verification'] = '1'),
+        ),
+      ),
       throwsA(isA<BackupException>()),
     );
     expect(
-      () => service.parseJson(jsonEncode(withRecord((Map<String, dynamic> r) => r.remove('question')))),
+      () => service.parseJson(
+        jsonEncode(
+          withRecord((Map<String, dynamic> r) => r.remove('question')),
+        ),
+      ),
       throwsA(isA<BackupException>()),
     );
     expect(
-      () => service.parseJson(jsonEncode(withRecord((Map<String, dynamic> r) => r['id'] = 0))),
+      () => service.parseJson(
+        jsonEncode(withRecord((Map<String, dynamic> r) => r['id'] = 0)),
+      ),
       throwsA(isA<BackupException>()),
     );
     expect(
-      () => service.parseJson(jsonEncode(withRecord((Map<String, dynamic> r) => r['divined_at'] = 'x'))),
+      () => service.parseJson(
+        jsonEncode(
+          withRecord((Map<String, dynamic> r) => r['divined_at'] = 'x'),
+        ),
+      ),
       throwsA(isA<BackupException>()),
     );
     // 0、1970 年或超出 DateTime 范围的毫秒值都必须拒绝
     expect(
-      () => service.parseJson(jsonEncode(withRecord((Map<String, dynamic> r) => r['divined_at'] = 0))),
+      () => service.parseJson(
+        jsonEncode(withRecord((Map<String, dynamic> r) => r['divined_at'] = 0)),
+      ),
       throwsA(isA<BackupException>()),
     );
     expect(
-      () => service.parseJson(jsonEncode(withRecord((Map<String, dynamic> r) => r['created_at'] = 1000000))),
+      () => service.parseJson(
+        jsonEncode(
+          withRecord((Map<String, dynamic> r) => r['created_at'] = 1000000),
+        ),
+      ),
       throwsA(isA<BackupException>()),
     );
     expect(
-      () => service.parseJson(jsonEncode(withRecord((Map<String, dynamic> r) => r['updated_at'] = 999999999999999999))),
+      () => service.parseJson(
+        jsonEncode(
+          withRecord(
+            (Map<String, dynamic> r) => r['updated_at'] = 999999999999999999,
+          ),
+        ),
+      ),
       throwsA(isA<BackupException>()),
     );
 

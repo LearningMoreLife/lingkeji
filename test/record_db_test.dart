@@ -1,11 +1,11 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:guanyin_lingke/data/event_db.dart';
-import 'package:guanyin_lingke/data/record_db.dart';
-import 'package:guanyin_lingke/data/tag_storage.dart';
-import 'package:guanyin_lingke/models/lesson_record.dart';
-import 'package:guanyin_lingke/models/verification_status.dart';
+import 'package:lingqianji/data/event_db.dart';
+import 'package:lingqianji/data/record_db.dart';
+import 'package:lingqianji/data/tag_storage.dart';
+import 'package:lingqianji/models/lesson_record.dart';
+import 'package:lingqianji/models/verification_status.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 void main() {

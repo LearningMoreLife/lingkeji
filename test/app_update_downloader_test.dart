@@ -2,7 +2,7 @@ import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:guanyin_lingke/update/app_update_downloader.dart';
+import 'package:lingqianji/update/app_update_downloader.dart';
 
 /// 一个最小的支持 Range 的 HTTP 服务器，用来把「续传」「换源」跑成真的一遍。
 ///
