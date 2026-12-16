@@ -42,7 +42,7 @@ const DivinationPack kWenshuPack = DivinationPack(
   methodLabel: '双骰六字',
 );
 
-/// 关帝灵签：一百签，按签号录入。当前为占位示例数据。
+/// 关帝灵签：一百签，按签号录入。泉州通淮关岳庙《关圣灵签》。
 const DivinationPack kGuandiPack = DivinationPack(
   id: kGuandiPackId,
   displayName: '关帝灵签',
@@ -50,14 +50,14 @@ const DivinationPack kGuandiPack = DivinationPack(
   unit: '签',
   listLabel: '签',
   assetPath: 'assets/data/guandi_lingqian.json',
-  edition: 'guandi_lingqian_sample',
+  edition: 'guandi_lingqian_100',
   inputType: PackInputType.number,
   entryCount: 100,
   accentValue: 0xFFA6402F,
-  sample: true,
-  sourceLabel: '占位示例数据（待替换为真实底本）',
+  sample: false,
+  sourceLabel: '泉州通淮关岳庙《关圣灵签》（清光绪木刻本）',
   measurementLabel: '求签时间',
-  searchHint: '搜索签题、签诗、解签',
+  searchHint: '搜索签题、签诗、释义、故事',
   methodLabel: '按签号',
 );
 

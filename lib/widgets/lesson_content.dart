@@ -140,11 +140,13 @@ class LessonGradeChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final Brightness brightness = Theme.of(context).brightness;
     final bool dark = brightness == Brightness.dark;
-    final bool bad = grade.startsWith('下') ||
-        grade.contains('凶') ||
-        grade.contains('不吉') ||
-        grade.contains('不利');
-    final bool good = !bad && (grade.startsWith('上') || grade.contains('吉'));
+    // 关帝灵签的等第形如「甲甲 大吉」（干支 + 吉格），取最后一段判断配色。
+    final String rank = grade.split(RegExp(r'\s+')).last;
+    final bool bad = rank.startsWith('下') ||
+        rank.contains('凶') ||
+        rank.contains('不吉') ||
+        rank.contains('不利');
+    final bool good = !bad && (rank.startsWith('上') || rank.contains('吉'));
     final Color fg;
     if (bad) {
       fg = dark ? const Color(0xFFFF9B98) : const Color(0xFFB3413F);

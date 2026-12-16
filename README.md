@@ -1,12 +1,12 @@
 # 灵签记
 
-独立 Android 应用（Flutter / Dart + SQLite），用于记录与查阅印光大师作序的《观世音菩萨感应灵课》三十二课本。
+独立 Android 应用（Flutter / Dart + SQLite），用于记录与查阅三个占卜课种：《观世音菩萨感应灵课》三十二课、文殊占筮法三十六卦、关帝灵签一百签。
 
 - 应用名：灵签记
 - 工程名：`lingqianji`
 - 包名：`com.zhanbu.lingqianji`
 - 数据库：`guanyin_lingke.db`（SQLite v2：`lesson_record`、`tag`、`record_tag`、`event`、`app_setting`）
-- 灵课资料：`assets/data/guanyin_lingke.json`（随安装包提供）
+- 内容资料：`assets/data/guanyin_lingke.json`（观音灵课 32 课）、`assets/data/wenshu_gua.json`（文殊卦 36 卦）、`assets/data/guandi_lingqian.json`（关帝灵签 100 签），随安装包提供
 - 无账号、无云同步、无随机抽签、无模拟投币；仅在检查应用更新或用户主动配置 WebDAV 备份时联网
 
 ## 功能
@@ -30,6 +30,8 @@
 主底本为华藏净宗学会《观世音菩萨感应灵课》电子书（书籍编号 CH40-001-01），逐页校对三十二课原文后录入；《观音感应灵课石印流通序》据石印流通本补录。与其它整理版的差异及校对记录见 [docs/lesson_source_notes.md](docs/lesson_source_notes.md)。
 
 数据校验：32 课、课号 1–32、32 个五位 0/1 卦象互不重复且覆盖全部五位组合、偈语四句、释卦词四段；由 `LessonRepository.fromJsonString` 在加载时强制校验，并有自动化测试覆盖。
+
+关帝灵签以泉州通淮关岳庙《关圣灵签》一百签为底本（泉州历史网文字整理本，参校台湾通行本），每签收录签题、干支与吉格，以及签诗、圣意、东坡解、碧仙注、解曰、释义、占验、故事八个分区。底本处理规则、校改清单与异文说明见 [docs/guandi_source_notes.md](docs/guandi_source_notes.md)。
 
 ## 工程结构
 
@@ -58,10 +60,10 @@ lib/
                inline_error_banner.dart, settings_widgets.dart,
                app_card.dart, lesson_preview_card.dart
   utils/       date_time_format.dart
-assets/data/guanyin_lingke.json
+assets/data/guanyin_lingke.json, wenshu_gua.json, guandi_lingqian.json
 android/       原生通道：LocalBackupStore.java（Download/灵签记备份）、
                MainActivity.kt（更新安装/通知、备份权限回调）、FileProvider 配置
-docs/          lesson_source_notes.md, app_icon.png
+docs/          lesson_source_notes.md, guandi_source_notes.md, app_icon.png
 tool/          generate_icon_test.dart（生成「课字印」应用图标，Windows 下使用）
 test/          数据、卦象、SQLite 升级、标签事件、整份备份、自动备份、WebDAV、更新、界面测试
 ```

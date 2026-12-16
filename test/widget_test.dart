@@ -607,14 +607,14 @@ void main() {
       await tester.enterText(find.byKey(const ValueKey<String>('number-input')), '42');
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey<String>('lesson-preview')), findsOneWidget);
-      expect(find.text('第四十二签'), findsWidgets);
+      expect(find.text('第四十二签 · 董永卖身'), findsWidgets);
 
       await tapKey(tester, 'save-record');
       expect(store.records.length, 1);
       final LessonRecord saved = store.records.single;
       expect(saved.packId, 'guandi');
       expect(saved.lessonId, 42);
-      expect(find.text('第四十二签'), findsOneWidget);
+      expect(find.text('第四十二签 · 董永卖身'), findsOneWidget);
     });
 
     testWidgets('查阅切到关帝灵签：无卦象卡，签号直查 1–100', (WidgetTester tester) async {
@@ -643,7 +643,7 @@ void main() {
       final Finder match = find.byKey(const ValueKey<String>('direct-match'));
       expect(match, findsOneWidget);
       expect(
-        find.descendant(of: match, matching: find.text('第四十二签')),
+        find.descendant(of: match, matching: find.text('第四十二签 · 董永卖身')),
         findsOneWidget,
       );
 
