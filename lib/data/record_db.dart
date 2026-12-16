@@ -43,7 +43,8 @@ abstract class RecordStore {
 
 /// 本应用的 SQLite 数据库：`guanyin_lingke.db`。
 ///
-/// v1 只有 `lesson_record`；v2 增加标签、事件、设置表与记录的事件归属列。
+/// v1 只有 `lesson_record`；v2 增加标签、事件、设置表与记录的事件归属列；
+/// v3 增加 `pack_id`（内容包），并放宽编号上限以容纳 100 签等课种。
 class RecordDb implements RecordStore {
   RecordDb._({this._factory, this._pathOverride});
 
@@ -61,15 +62,17 @@ class RecordDb implements RecordStore {
   }
 
   static const String dbName = 'guanyin_lingke.db';
-  static const int dbVersion = 2;
+  static const int dbVersion = 3;
   static const String tableName = 'lesson_record';
 
   static const String createTableSql = '''
 CREATE TABLE $tableName (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
 
+    pack_id TEXT NOT NULL DEFAULT 'guanyin',
+
     lesson_id INTEGER NOT NULL
-        CHECK(lesson_id BETWEEN 1 AND 32),
+        CHECK(lesson_id BETWEEN 1 AND 1000),
 
     question TEXT NOT NULL DEFAULT '',
 
@@ -91,7 +94,7 @@ CREATE TABLE $tableName (
       'CREATE INDEX idx_record_time ON $tableName(divined_at DESC)';
 
   static const String createLessonIndexSql =
-      'CREATE INDEX idx_record_lesson ON $tableName(lesson_id)';
+      'CREATE INDEX idx_record_lesson ON $tableName(pack_id, lesson_id)';
 
   static const String _createSettingsSql = '''
 CREATE TABLE app_setting (
@@ -136,11 +139,33 @@ CREATE TABLE app_setting (
           await createTagTables(db);
           await createEventTable(db);
         }
+        if (oldVersion < 3) {
+          await _migrateToV3(db);
+        }
       },
     );
     final Database db = await factory.openDatabase(path, options: options);
     _database = db;
     return db;
+  }
+
+  /// v2 → v3：重建记录表（加 pack_id、放宽编号 CHECK），旧记录全部归入观音灵课。
+  static Future<void> _migrateToV3(DatabaseExecutor db) async {
+    const String legacy = '${tableName}_v2';
+    await db.execute('ALTER TABLE $tableName RENAME TO $legacy');
+    await db.execute(createTableSql);
+    await db.execute('''
+INSERT INTO $tableName (
+  id, pack_id, lesson_id, question, divined_at, verification,
+  note, created_at, updated_at, event_id
+)
+SELECT id, 'guanyin', lesson_id, question, divined_at, verification,
+       note, created_at, updated_at, event_id
+FROM $legacy
+''');
+    await db.execute('DROP TABLE $legacy');
+    await db.execute(createTimeIndexSql);
+    await db.execute(createLessonIndexSql);
   }
 
   Future<List<LessonRecord>> _attachTags(

@@ -1,20 +1,24 @@
 import 'package:flutter/material.dart';
 
 import '../app_theme.dart';
+import '../models/divination_pack.dart';
 import '../models/lesson.dart';
 import '../models/lesson_record.dart';
 import '../models/record_tag.dart';
 import '../utils/date_time_format.dart';
 import 'app_card.dart';
 import 'lesson_content.dart';
+import 'pack_badge.dart';
 import 'verification_selector.dart';
 
-/// 记录列表中的一张卡片：课号及卦名、等第、所问事项、事件标签、求课时间、应验状态。
+/// 记录列表中的一张卡片：印章徽记、编号及名称、等第、所问事项、事件标签、
+/// 时间与应验状态。
 class RecordCard extends StatelessWidget {
   const RecordCard({
     super.key,
     required this.record,
     required this.lesson,
+    required this.pack,
     required this.onTap,
     this.eventName,
     this.onLongPress,
@@ -23,6 +27,7 @@ class RecordCard extends StatelessWidget {
 
   final LessonRecord record;
   final Lesson? lesson;
+  final DivinationPack pack;
   final VoidCallback onTap;
   final String? eventName;
   final VoidCallback? onLongPress;
@@ -32,7 +37,8 @@ class RecordCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final ColorScheme colors = theme.colorScheme;
-    final String title = lesson?.title ?? '第${record.lessonId}课';
+    final String title =
+        lesson?.title ?? '第${record.lessonId}${pack.unit}';
     final String question = record.question.trim();
     final Color statusColor = verificationColor(record.verification);
     final bool hasMeta = eventName != null || record.tags.isNotEmpty;
@@ -45,86 +51,99 @@ class RecordCard extends StatelessWidget {
             )
           : null,
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Row(
-            children: <Widget>[
-              Expanded(
-                child: Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 6),
-              if (lesson != null) LessonGradeChip(grade: lesson!.grade),
-            ],
-          ),
-          const SizedBox(height: 5),
-          Text(
-            question.isEmpty ? '（未填写所问事项）' : question,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: question.isEmpty ? colors.onSurfaceVariant : colors.onSurface,
-            ),
-          ),
-          if (hasMeta) ...<Widget>[
-            const SizedBox(height: 7),
-            Wrap(
-              spacing: 6,
-              runSpacing: 4,
-              crossAxisAlignment: WrapCrossAlignment.center,
+          PackSeal(pack: pack, size: 36),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
-                if (eventName != null)
-                  _MetaPill(
-                    icon: Icons.event_outlined,
-                    label: eventName!,
-                  ),
-                for (final RecordTag tag in record.tags.take(3))
-                  _MetaPill(
-                    icon: Icons.label_outline,
-                    label: tag.name,
-                  ),
-                if (record.tags.length > 3)
-                  _MetaPill(label: '+${record.tags.length - 3}'),
-              ],
-            ),
-          ],
-          const SizedBox(height: 8),
-          Row(
-            children: <Widget>[
-              Expanded(
-                child: Text(
-                  formatRecordTime(record.divinedAt),
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: colors.onSurfaceVariant,
+                Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    if (lesson != null) ...<Widget>[
+                      const SizedBox(width: 6),
+                      LessonGradeChip(grade: lesson!.grade),
+                    ],
+                  ],
+                ),
+                const SizedBox(height: 5),
+                Text(
+                  question.isEmpty ? '（未填写所问事项）' : question,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: question.isEmpty
+                        ? colors.onSurfaceVariant
+                        : colors.onSurface,
                   ),
                 ),
-              ),
-              const SizedBox(width: 6),
-              Semantics(
-                label: '应验状态：${record.verification.label}',
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
+                if (hasMeta) ...<Widget>[
+                  const SizedBox(height: 7),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: <Widget>[
+                      if (eventName != null)
+                        _MetaPill(
+                          icon: Icons.event_outlined,
+                          label: eventName!,
+                        ),
+                      for (final RecordTag tag in record.tags.take(3))
+                        _MetaPill(
+                          icon: Icons.label_outline,
+                          label: tag.name,
+                        ),
+                      if (record.tags.length > 3)
+                        _MetaPill(label: '+${record.tags.length - 3}'),
+                    ],
+                  ),
+                ],
+                const SizedBox(height: 8),
+                Row(
                   children: <Widget>[
-                    VerificationDot(status: record.verification),
-                    const SizedBox(width: 5),
-                    Text(
-                      record.verification.label,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: statusColor,
-                        fontWeight: FontWeight.w600,
+                    Expanded(
+                      child: Text(
+                        formatRecordTime(record.divinedAt),
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Semantics(
+                      label: '应验状态：${record.verification.label}',
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          VerificationDot(status: record.verification),
+                          const SizedBox(width: 5),
+                          Text(
+                            record.verification.label,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: statusColor,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ],
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ],
       ),

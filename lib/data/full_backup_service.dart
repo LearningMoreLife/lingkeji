@@ -602,9 +602,10 @@ class FullBackupService implements FullBackupApi {
     }
   }
 
-  /// 合并判重：求课时间精确到分钟，再加课号、所问事项、备注和应验状态。
+  /// 合并判重：所属课种、求课时间（精确到分钟）、编号、所问事项、备注和应验状态。
   static String duplicateKey(LessonRecord record) =>
-      '${record.divinedAt.millisecondsSinceEpoch ~/ 60000}'
+      '${record.packId}'
+      '|${record.divinedAt.millisecondsSinceEpoch ~/ 60000}'
       '|${record.lessonId}|${record.question}|${record.note}'
       '|${record.verification.code}';
 
@@ -612,6 +613,7 @@ class FullBackupService implements FullBackupApi {
   static LessonRecord _recordFromBackupRow(Map<String, Object?> row) {
     final LessonRecord record = LessonRecord.fromDbMap(row);
     final Object? rawId = row['id'];
+    final Object? rawPack = row['pack_id'];
     final Object? rawLesson = row['lesson_id'];
     final Object? rawVerification = row['verification'];
     final Object? rawDivined = row['divined_at'];
@@ -623,9 +625,11 @@ class FullBackupService implements FullBackupApi {
         value <= legacy.kMaxRecordTimestampMs;
     if (rawId is! int ||
         rawId <= 0 ||
+        (rawPack != null &&
+            (rawPack is! String || rawPack.trim().isEmpty)) ||
         rawLesson is! int ||
         rawLesson < 1 ||
-        rawLesson > 32 ||
+        rawLesson > 1000 ||
         VerificationStatus.tryFromCode(rawVerification) == null ||
         !validTimestamp(rawDivined) ||
         !validTimestamp(rawCreated) ||

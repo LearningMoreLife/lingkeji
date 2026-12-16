@@ -4,8 +4,11 @@ import 'package:flutter/services.dart';
 import '../app_theme.dart';
 import '../data/event_db.dart';
 import '../data/lesson_repository.dart';
+import '../data/pack_catalog.dart';
+import '../data/pack_registry.dart';
 import '../data/record_db.dart';
 import '../models/coin_pattern.dart';
+import '../models/divination_pack.dart';
 import '../models/lesson.dart';
 import '../models/lesson_record.dart';
 import '../models/record_tag.dart';
@@ -15,18 +18,22 @@ import '../widgets/app_card.dart';
 import '../widgets/coin_pattern_input.dart';
 import '../widgets/event_picker.dart';
 import '../widgets/lesson_preview_card.dart';
+import '../widgets/pack_badge.dart';
 import '../widgets/tag_editor.dart';
 import '../widgets/verification_selector.dart';
 
-enum _InputMode { lessonId, pattern }
+enum _InputMode { number, pattern }
 
 /// 新增与编辑共用同一个页面。
 ///
-/// 支持按课号输入和按五钱卦象输入，两者实时同步；未输入与全部幕面严格区分。
+/// 顶部选择课种：观音灵课按五钱卦象 / 课号录入（两者实时同步），
+/// 关帝灵签、文殊卦按签号 / 卦号步进器或直接输入录入。
 class RecordEditPage extends StatefulWidget {
   const RecordEditPage({
     super.key,
-    required this.repository,
+    required this.catalog,
+    this.initialPackId,
+    this.enabledPackIds,
     this.store,
     this.tagSource,
     this.eventSource,
@@ -34,7 +41,9 @@ class RecordEditPage extends StatefulWidget {
     this.clock,
   });
 
-  final LessonRepository repository;
+  final PackCatalog catalog;
+  final String? initialPackId;
+  final Set<String>? enabledPackIds;
   final RecordStore? store;
   final TagSource? tagSource;
   final EventSource? eventSource;
@@ -49,7 +58,9 @@ class _RecordEditPageState extends State<RecordEditPage> {
   late final TextEditingController _questionCtrl;
   late final TextEditingController _noteCtrl;
   late final TextEditingController _lessonIdCtrl;
+  late final TextEditingController _numberCtrl;
 
+  late String _packId;
   _InputMode _mode = _InputMode.pattern;
   List<CoinState> _coins = kUnsetCoins;
   int? _lessonId;
@@ -65,24 +76,49 @@ class _RecordEditPageState extends State<RecordEditPage> {
 
   RecordStore get _store => widget.store ?? RecordDb.instance;
 
+  DivinationPack get _pack => widget.catalog.packOf(_packId);
+
+  LessonRepository get _repo => widget.catalog.repoFor(_packId);
+
   DateTime _now() => (widget.clock ?? DateTime.now)();
+
+  String _initialPackId() {
+    final LessonRecord? initial = widget.initial;
+    if (initial != null) return initial.packId;
+    final String? preselected = widget.initialPackId;
+    if (preselected != null &&
+        widget.catalog.repositoryOf(preselected) != null) {
+      return preselected;
+    }
+    final Set<String>? enabled = widget.enabledPackIds;
+    if (enabled != null && enabled.isNotEmpty) {
+      return widget.catalog.firstEnabled(enabled).id;
+    }
+    final List<DivinationPack> packs = widget.catalog.packs;
+    return packs.isEmpty ? kGuanyinPack.id : packs.first.id;
+  }
 
   @override
   void initState() {
     super.initState();
     final LessonRecord? initial = widget.initial;
+    _packId = _initialPackId();
     _questionCtrl = TextEditingController(text: initial?.question ?? '');
     _noteCtrl = TextEditingController(text: initial?.note ?? '');
     _lessonIdCtrl =
+        TextEditingController(text: initial == null ? '' : '${initial.lessonId}');
+    _numberCtrl =
         TextEditingController(text: initial == null ? '' : '${initial.lessonId}');
     _divinedAt = initial?.divinedAt ?? _now();
     _verification = initial?.verification ?? VerificationStatus.pending;
     _eventId = initial?.eventId;
     _tags = List<RecordTag>.of(initial?.tags ?? const <RecordTag>[]);
     if (initial != null) {
-      final Lesson? lesson = widget.repository.byId(initial.lessonId);
-      _lessonId = lesson?.id;
-      _coins = lesson == null ? kUnsetCoins : statesForPattern(lesson.pattern);
+      _lessonId = initial.lessonId;
+      final Lesson? lesson = _repo.byId(initial.lessonId);
+      _coins = lesson != null && lesson.hasPattern
+          ? statesForPattern(lesson.pattern)
+          : kUnsetCoins;
     }
   }
 
@@ -91,12 +127,38 @@ class _RecordEditPageState extends State<RecordEditPage> {
     _questionCtrl.dispose();
     _noteCtrl.dispose();
     _lessonIdCtrl.dispose();
+    _numberCtrl.dispose();
     super.dispose();
   }
 
+  List<DivinationPack> get _visiblePacks {
+    final Set<String>? enabled = widget.enabledPackIds;
+    return widget.catalog.packs
+        .where((DivinationPack pack) =>
+            enabled == null || enabled.contains(pack.id) || pack.id == _packId)
+        .toList(growable: false);
+  }
+
+  void _switchPack(String packId) {
+    if (packId == _packId || _saving) return;
+    setState(() {
+      _packId = packId;
+      _mode = _InputMode.pattern;
+      _lessonId = null;
+      _coins = kUnsetCoins;
+      _lessonIdCtrl.clear();
+      _numberCtrl.clear();
+      _lessonError = null;
+      _showValidation = false;
+    });
+  }
+
   void _onLessonIdChanged(String value) {
+    final DivinationPack pack = _pack;
+    final LessonRepository repo = _repo;
     final String text = value.trim();
     setState(() {
+      _showValidation = false;
       if (text.isEmpty) {
         _lessonId = null;
         _coins = kUnsetCoins;
@@ -104,39 +166,100 @@ class _RecordEditPageState extends State<RecordEditPage> {
         return;
       }
       final int? id = int.tryParse(text);
-      if (id == null || id < 1 || id > 32) {
+      if (id == null || id < 1 || id > pack.entryCount) {
         _lessonId = null;
         _coins = kUnsetCoins;
-        _lessonError = '课号需在 1–32 之间';
+        _lessonError = '${pack.unit}号需在 1–${pack.entryCount} 之间';
         return;
       }
-      final Lesson? lesson = widget.repository.byId(id);
+      final Lesson? lesson = repo.byId(id);
       if (lesson == null) {
         _lessonId = null;
         _coins = kUnsetCoins;
-        _lessonError = '课号需在 1–32 之间';
+        _lessonError = '${pack.unit}号需在 1–${pack.entryCount} 之间';
         return;
       }
       _lessonId = id;
-      _coins = statesForPattern(lesson.pattern);
+      _coins = lesson.hasPattern ? statesForPattern(lesson.pattern) : kUnsetCoins;
       _lessonError = null;
     });
   }
 
   void _onCoinsChanged(List<CoinState> next) {
     setState(() {
+      _showValidation = false;
       _coins = next;
       final String? pattern = patternForStates(next);
       if (pattern == null) {
         _lessonId = null;
         _lessonIdCtrl.text = '';
       } else {
-        final Lesson? lesson = widget.repository.byPattern(pattern);
+        final Lesson? lesson = _repo.byPattern(pattern);
         _lessonId = lesson?.id;
         _lessonIdCtrl.text = lesson == null ? '' : '${lesson.id}';
       }
       _lessonError = null;
     });
+  }
+
+  void _onNumberChanged(String value) {
+    final DivinationPack pack = _pack;
+    final String text = value.trim();
+    setState(() {
+      _showValidation = false;
+      if (text.isEmpty) {
+        _lessonId = null;
+        _lessonError = null;
+        return;
+      }
+      final int? id = int.tryParse(text);
+      if (id == null || id < 1 || id > pack.entryCount) {
+        _lessonId = null;
+        _lessonError = '${pack.unit}号需在 1–${pack.entryCount} 之间';
+        return;
+      }
+      if (_repo.byId(id) == null) {
+        _lessonId = null;
+        _lessonError = '${pack.unit}号需在 1–${pack.entryCount} 之间';
+        return;
+      }
+      _lessonId = id;
+      _lessonError = null;
+    });
+  }
+
+  void _setNumber(int? value) {
+    final DivinationPack pack = _pack;
+    setState(() {
+      _showValidation = false;
+      _lessonError = null;
+      if (value == null) {
+        _lessonId = null;
+        _numberCtrl.clear();
+        return;
+      }
+      final int clamped = value < 1
+          ? 1
+          : (value > pack.entryCount ? pack.entryCount : value);
+      _lessonId = clamped;
+      _numberCtrl.value = TextEditingValue(
+        text: '$clamped',
+        selection: TextSelection.collapsed(offset: '$clamped'.length),
+      );
+    });
+  }
+
+  void _stepNumber(int delta) {
+    final int count = _pack.entryCount;
+    final int current = _lessonId ?? 0;
+    int next;
+    if (delta > 0) {
+      next = current >= count ? 1 : current + 1;
+      if (current == 0) next = 1;
+    } else {
+      next = current <= 1 ? count : current - 1;
+    }
+    _setNumber(next);
   }
 
   void _showMessage(String message) {
@@ -171,29 +294,32 @@ class _RecordEditPageState extends State<RecordEditPage> {
 
   Future<void> _save() async {
     if (_saving) return;
+    final DivinationPack pack = _pack;
+    final LessonRepository repo = _repo;
     final int? lessonId = _lessonId;
-    if (lessonId == null) {
-      final bool allUnset =
-          _coins.every((CoinState s) => s == CoinState.unset);
-      final bool partial =
-          _coins.any((CoinState s) => s == CoinState.unset) && !allUnset;
-      final String message;
-      if (_mode == _InputMode.lessonId && _lessonError != null) {
-        message = '请输入 1–32 的课号';
-      } else if (_mode == _InputMode.pattern && partial) {
-        message = '请完成五钱卦象输入（五个位置都要确定）';
+    if (lessonId == null || repo.byId(lessonId) == null) {
+      String message;
+      if (pack.usesPattern) {
+        final bool allUnset =
+            _coins.every((CoinState s) => s == CoinState.unset);
+        final bool partial =
+            _coins.any((CoinState s) => s == CoinState.unset) && !allUnset;
+        if (_mode == _InputMode.number && _lessonError != null) {
+          message = '请输入 1–${pack.entryCount} 的${pack.unit}号';
+        } else if (_mode == _InputMode.pattern && partial) {
+          message = '请完成五钱卦象输入（五个位置都要确定）';
+        } else if (_mode == _InputMode.pattern) {
+          message = '请完成五钱卦象输入（五个位置都要确定）';
+        } else {
+          message = '请先输入${pack.unit}号或五钱卦象';
+        }
       } else {
-        message = _mode == _InputMode.pattern
-            ? '请完成五钱卦象输入（五个位置都要确定）'
-            : '请先输入课号或五钱卦象';
+        message = _lessonError != null
+            ? '请输入 1–${pack.entryCount} 的${pack.unit}号'
+            : '请先输入${pack.unit}号';
       }
       setState(() => _showValidation = true);
       _showMessage(message);
-      return;
-    }
-    final Lesson? lesson = widget.repository.byId(lessonId);
-    if (lesson == null) {
-      _showMessage('课号需在 1–32 之间');
       return;
     }
 
@@ -204,6 +330,7 @@ class _RecordEditPageState extends State<RecordEditPage> {
       if (initial == null) {
         await _store.insert(
           LessonRecord(
+            packId: _packId,
             lessonId: lessonId,
             question: _questionCtrl.text,
             divinedAt: _divinedAt,
@@ -218,6 +345,7 @@ class _RecordEditPageState extends State<RecordEditPage> {
       } else {
         final int updated = await _store.update(
           initial.copyWith(
+            packId: _packId,
             lessonId: lessonId,
             question: _questionCtrl.text,
             divinedAt: _divinedAt,
@@ -240,31 +368,103 @@ class _RecordEditPageState extends State<RecordEditPage> {
     }
   }
 
+  Widget _packTile(BuildContext context, DivinationPack pack) {
+    final ThemeData theme = Theme.of(context);
+    final ColorScheme colors = theme.colorScheme;
+    final bool active = pack.id == _packId;
+    final Color accent = pack.accentFor(theme.brightness);
+    final String subtitle = pack.usesPattern ? '五钱卦象' : '按${pack.unit}号';
+    return Expanded(
+      child: Semantics(
+        button: true,
+        selected: active,
+        label: pack.displayName,
+        child: Material(
+          color: active ? pack.softFor(theme.brightness) : LingkeSurface.card(colors),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: BorderSide(
+              color: active ? accent : Colors.transparent,
+              width: 1.5,
+            ),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            key: ValueKey<String>('pack-tile-${pack.id}'),
+            onTap: _saving ? null : () => _switchPack(pack.id),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+              child: Row(
+                children: <Widget>[
+                  PackSeal(pack: pack, size: 26),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        Text(
+                          pack.displayName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w600,
+                            color: active ? accent : colors.onSurface,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          subtitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: colors.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _lessonPreview(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final ColorScheme colors = theme.colorScheme;
-    final Lesson? lesson =
-        _lessonId == null ? null : widget.repository.byId(_lessonId!);
+    final DivinationPack pack = _pack;
+    final Lesson? lesson = _lessonId == null ? null : _repo.byId(_lessonId!);
     if (lesson != null) {
       return Padding(
         padding: const EdgeInsets.only(top: 12),
         child: LessonPreviewCard(
           key: const ValueKey<String>('lesson-preview'),
           lesson: lesson,
+          pack: pack,
         ),
       );
     }
     final int unsetCount =
         _coins.where((CoinState s) => s == CoinState.unset).length;
     final String hint;
-    if (_mode == _InputMode.lessonId) {
-      hint = _lessonError ?? '输入 1–32 的课号。';
-    } else if (_coins.every((CoinState s) => s == CoinState.unset)) {
-      hint = '点选五个位置的字面或幕面，全部确定后自动匹配灵课。';
-    } else if (unsetCount < 5 && unsetCount > 0) {
-      hint = '还有 $unsetCount 个位置未输入，全部确定后显示对应灵课。';
+    if (pack.usesPattern) {
+      if (_mode == _InputMode.number) {
+        hint = _lessonError ?? '输入 1–${pack.entryCount} 的${pack.unit}号。';
+      } else if (_coins.every((CoinState s) => s == CoinState.unset)) {
+        hint = '点选五个位置的字面或幕面，全部确定后自动匹配${pack.listLabel}。';
+      } else if (unsetCount < 5 && unsetCount > 0) {
+        hint = '还有 $unsetCount 个位置未输入，全部确定后显示对应${pack.listLabel}。';
+      } else {
+        hint = '五钱全部确定后自动匹配${pack.listLabel}。';
+      }
     } else {
-      hint = '五钱全部确定后自动匹配灵课。';
+      hint = _lessonError ?? '输入 1–${pack.entryCount} 的${pack.unit}号。';
     }
     final bool isError = _showValidation && lesson == null;
     return Padding(
@@ -280,13 +480,165 @@ class _RecordEditPageState extends State<RecordEditPage> {
     );
   }
 
+  Widget _coinInputCard(BuildContext context, DivinationPack pack) {
+    final ThemeData theme = Theme.of(context);
+    final ColorScheme colors = theme.colorScheme;
+    return LingkeCard(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            LingkeCard(
+              shadow: false,
+              color: LingkeSurface.track(colors),
+              radius: kLingkeControlRadius,
+              padding: const EdgeInsets.all(3),
+              child: Row(
+                children: <Widget>[
+                  Expanded(
+                    child: _ModeButton(
+                      key: const ValueKey<String>('mode-lesson'),
+                      label: '按${pack.unit}号',
+                      selected: _mode == _InputMode.number,
+                      onTap: () => setState(() => _mode = _InputMode.number),
+                    ),
+                  ),
+                  Expanded(
+                    child: _ModeButton(
+                      key: const ValueKey<String>('mode-pattern'),
+                      label: '按卦象',
+                      selected: _mode == _InputMode.pattern,
+                      onTap: () => setState(() => _mode = _InputMode.pattern),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+            if (_mode == _InputMode.number)
+              TextField(
+                key: const ValueKey<String>('lesson-id-input'),
+                controller: _lessonIdCtrl,
+                keyboardType: TextInputType.number,
+                inputFormatters: <TextInputFormatter>[
+                  FilteringTextInputFormatter.digitsOnly,
+                ],
+                decoration: lingkeFieldDecoration(
+                  context,
+                  hintText: '输入 1–${pack.entryCount} 的${pack.unit}号',
+                  hasError: _lessonError != null ||
+                      (_showValidation && _lessonId == null),
+                  prefixIcon: const Icon(Icons.tag, size: 20),
+                ),
+                onChanged: _onLessonIdChanged,
+              )
+            else
+              CoinPatternInput(
+                values: _coins,
+                onChanged: _onCoinsChanged,
+              ),
+            _lessonPreview(context),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _numberInputCard(BuildContext context, DivinationPack pack) {
+    final ThemeData theme = Theme.of(context);
+    final ColorScheme colors = theme.colorScheme;
+    final Color accent = pack.accentFor(theme.brightness);
+    final int? value = _lessonId;
+    return LingkeCard(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Text(
+              '${pack.unit}号',
+              style: theme.textTheme.labelMedium?.copyWith(
+                color: colors.onSurfaceVariant,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: <Widget>[
+                _StepButton(
+                  key: const ValueKey<String>('number-minus'),
+                  icon: Icons.remove,
+                  onTap: _saving ? null : () => _stepNumber(-1),
+                ),
+                Expanded(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Text(
+                        value == null ? '—' : chineseNumber(value),
+                        key: const ValueKey<String>('number-display'),
+                        style: TextStyle(
+                          fontSize: 34,
+                          fontWeight: FontWeight.w700,
+                          color: value == null ? colors.onSurfaceVariant : accent,
+                          height: 1.15,
+                          letterSpacing: 1.0,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        value == null
+                            ? '未选择${pack.unit}号'
+                            : '第 $value ${pack.unit}',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                          letterSpacing: 0.6,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                _StepButton(
+                  key: const ValueKey<String>('number-plus'),
+                  icon: Icons.add,
+                  onTap: _saving ? null : () => _stepNumber(1),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              key: const ValueKey<String>('number-input'),
+              controller: _numberCtrl,
+              keyboardType: TextInputType.number,
+              inputFormatters: <TextInputFormatter>[
+                FilteringTextInputFormatter.digitsOnly,
+              ],
+              decoration: lingkeFieldDecoration(
+                context,
+                hintText: '输入 1–${pack.entryCount} 的${pack.unit}号',
+                hasError: _lessonError != null ||
+                    (_showValidation && _lessonId == null),
+                prefixIcon: const Icon(Icons.tag, size: 20),
+              ),
+              onChanged: _onNumberChanged,
+            ),
+            _lessonPreview(context),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final ColorScheme colors = theme.colorScheme;
+    final DivinationPack pack = _pack;
+    final List<DivinationPack> packs = _visiblePacks;
     return Scaffold(
       appBar: AppBar(
-        title: Text(_isEditing ? '编辑记录' : '新增记录'),
+        title: Text(_isEditing ? '编辑记录' : '记一${pack.unit}'),
         actions: <Widget>[
           TextButton(
             key: const ValueKey<String>('save-record'),
@@ -302,69 +654,70 @@ class _RecordEditPageState extends State<RecordEditPage> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             Padding(
-              padding: const EdgeInsets.fromLTRB(4, 0, 4, 6),
-              child: Text(
-                '灵课结果',
-                style: theme.textTheme.labelMedium?.copyWith(
-                  color: colors.onSurfaceVariant,
-                  fontWeight: FontWeight.w600,
-                ),
+              padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
+                children: <Widget>[
+                  Text(
+                    '课种',
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      '决定了录入方式与课文结构',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
-            lingkeSection(context, <Widget>[
-              LingkeCard(
-                shadow: false,
-                color: LingkeSurface.track(colors),
-                radius: kLingkeControlRadius,
-                padding: const EdgeInsets.all(3),
-                child: Row(
-                  children: <Widget>[
-                    Expanded(
-                      child: _ModeButton(
-                        key: const ValueKey<String>('mode-lesson'),
-                        label: '按课号',
-                        selected: _mode == _InputMode.lessonId,
-                        onTap: () =>
-                            setState(() => _mode = _InputMode.lessonId),
-                      ),
-                    ),
-                    Expanded(
-                      child: _ModeButton(
-                        key: const ValueKey<String>('mode-pattern'),
-                        label: '按卦象',
-                        selected: _mode == _InputMode.pattern,
-                        onTap: () => setState(() => _mode = _InputMode.pattern),
-                      ),
-                    ),
+            if (packs.length > 1)
+              Row(
+                children: <Widget>[
+                  for (int i = 0; i < packs.length; i++) ...<Widget>[
+                    if (i > 0) const SizedBox(width: 8),
+                    _packTile(context, packs[i]),
                   ],
-                ),
+                ],
               ),
-              const SizedBox(height: 12),
-              if (_mode == _InputMode.lessonId)
-                TextField(
-                  key: const ValueKey<String>('lesson-id-input'),
-                  controller: _lessonIdCtrl,
-                  keyboardType: TextInputType.number,
-                  inputFormatters: <TextInputFormatter>[
-                    FilteringTextInputFormatter.digitsOnly,
-                  ],
-                  decoration: lingkeFieldDecoration(
-                    context,
-                    hintText: '输入 1–32 的课号',
-                    hasError: _lessonError != null ||
-                        (_showValidation && _lessonId == null),
-                    prefixIcon: const Icon(Icons.tag, size: 20),
+            const SizedBox(height: 14),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
+                children: <Widget>[
+                  Text(
+                    pack.usesPattern ? '录入方式' : '${pack.unit}号',
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: colors.onSurfaceVariant,
+                    ),
                   ),
-                  onChanged: _onLessonIdChanged,
-                )
-              else
-                CoinPatternInput(
-                  values: _coins,
-                  onChanged: _onCoinsChanged,
-                ),
-              _lessonPreview(context),
-            ]),
-            const SizedBox(height: 12),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      pack.usesPattern
+                          ? '${pack.unit}号与卦象会互相带出'
+                          : '1–${pack.entryCount} · ${pack.displayName}',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (pack.usesPattern)
+              _coinInputCard(context, pack)
+            else
+              _numberInputCard(context, pack),
+            const SizedBox(height: 14),
             lingkeSection(context, <Widget>[
               lingkeLabeledField(
                 context,
@@ -376,14 +729,14 @@ class _RecordEditPageState extends State<RecordEditPage> {
                   minLines: 1,
                   decoration: lingkeFieldDecoration(
                     context,
-                    hintText: '这次求课想问什么？（可不填）',
+                    hintText: '这次${pack.measurementLabel}想问什么？（可不填）',
                   ),
                 ),
               ),
               const SizedBox(height: 12),
               lingkeLabeledField(
                 context,
-                '求课时间',
+                pack.measurementLabel,
                 InkWell(
                   key: const ValueKey<String>('divined-at'),
                   borderRadius: BorderRadius.circular(kLingkeFieldRadius),
@@ -444,13 +797,40 @@ class _RecordEditPageState extends State<RecordEditPage> {
             ]),
             const SizedBox(height: 8),
             Text(
-              '卦象、卦名、等第和课文会随课号自动关联。',
+              pack.usesPattern
+                  ? '卦象、卦名、等第和课文会随${pack.unit}号自动关联。'
+                  : '${pack.unit}号对应的名称、等第和正文会自动关联。',
               textAlign: TextAlign.center,
               style: theme.textTheme.bodySmall?.copyWith(
                 color: colors.onSurfaceVariant,
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _StepButton extends StatelessWidget {
+  const _StepButton({super.key, required this.icon, required this.onTap});
+
+  final IconData icon;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final ColorScheme colors = Theme.of(context).colorScheme;
+    return Material(
+      color: LingkeSurface.block(colors),
+      borderRadius: BorderRadius.circular(16),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: SizedBox(
+          width: 46,
+          height: 46,
+          child: Icon(icon, size: 22, color: colors.onSurface),
         ),
       ),
     );

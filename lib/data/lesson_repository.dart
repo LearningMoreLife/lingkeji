@@ -2,18 +2,22 @@ import 'dart:convert';
 
 import 'package:flutter/services.dart' show AssetBundle, rootBundle;
 
+import '../models/divination_pack.dart';
 import '../models/lesson.dart';
+import 'pack_registry.dart';
 
+/// 兼容旧调用：观音灵课的随包资料路径。
 const String kLessonAssetPath = 'assets/data/guanyin_lingke.json';
 const String kLessonEdition = 'guanyin_lingke_32';
 
-/// 本地灵课资料：三十二课全文 + 原书说明。
+/// 一个内容包的本地资料：全部条目 + 可选的卷首说明（原书说明）。
 class LessonRepository {
   LessonRepository._({
     required List<Lesson> lessons,
     required List<OriginalNote> frontMatter,
     required this.title,
     required this.source,
+    required this.pack,
   })  : _lessons = List<Lesson>.unmodifiable(
           lessons.toList()..sort((Lesson a, Lesson b) => a.id.compareTo(b.id)),
         ),
@@ -22,11 +26,13 @@ class LessonRepository {
           for (final Lesson lesson in lessons) lesson.id: lesson,
         },
         _byPattern = <String, Lesson>{
-          for (final Lesson lesson in lessons) lesson.pattern: lesson,
+          for (final Lesson lesson in lessons)
+            if (lesson.hasPattern) lesson.pattern: lesson,
         };
 
   final String title;
   final String source;
+  final DivinationPack pack;
   final List<Lesson> _lessons;
   final List<OriginalNote> frontMatter;
   final Map<int, Lesson> _byId;
@@ -38,63 +44,86 @@ class LessonRepository {
 
   Lesson? byPattern(String pattern) => _byPattern[pattern];
 
-  /// 按卦名、偈语、释卦词搜索。空白关键词返回全部（按课号顺序）。
+  /// 按名称、各分区正文搜索。空白关键词返回全部（按编号顺序）。
   List<Lesson> search(String keyword) {
     final String query = keyword.trim();
     if (query.isEmpty) return _lessons;
     return _lessons.where((Lesson lesson) {
       if (lesson.name.contains(query)) return true;
-      if (lesson.verse.any((String line) => line.contains(query))) return true;
-      if (lesson.explanation.any((String line) => line.contains(query))) {
-        return true;
+      if (lesson.grade.contains(query)) return true;
+      for (final LessonSection section in lesson.sections) {
+        if (section.title.contains(query)) return true;
+        if (section.lines.any((String line) => line.contains(query))) {
+          return true;
+        }
       }
       return false;
     }).toList(growable: false);
   }
 
-  /// 从 assets 读取并校验数据。
-  static Future<LessonRepository> load({AssetBundle? bundle}) async {
-    final String source = await (bundle ?? rootBundle).loadString(kLessonAssetPath);
-    return LessonRepository.fromJsonString(source);
+  /// 从 assets 读取并校验某个内容包的数据。
+  static Future<LessonRepository> load({
+    required DivinationPack pack,
+    AssetBundle? bundle,
+  }) async {
+    final String source =
+        await (bundle ?? rootBundle).loadString(pack.assetPath);
+    return LessonRepository.fromJsonString(source, pack: pack);
   }
 
-  factory LessonRepository.fromJsonString(String source) {
+  factory LessonRepository.fromJsonString(
+    String source, {
+    DivinationPack? pack,
+  }) {
     final Object? decoded;
     try {
       decoded = jsonDecode(source);
     } on FormatException catch (error) {
-      throw FormatException('灵课资料不是有效的 JSON：${error.message}');
+      throw FormatException('内容资料不是有效的 JSON：${error.message}');
     }
     if (decoded is! Map<String, dynamic>) {
-      throw const FormatException('灵课资料根节点必须是对象');
+      throw const FormatException('内容资料根节点必须是对象');
     }
-    return LessonRepository.fromJson(decoded);
+    return LessonRepository.fromJson(decoded, pack: pack);
   }
 
-  factory LessonRepository.fromJson(Map<String, dynamic> json) {
-    if (json['edition'] != kLessonEdition) {
-      throw FormatException('不支持的灵课资料版本：${json['edition']}');
+  factory LessonRepository.fromJson(
+    Map<String, dynamic> json, {
+    DivinationPack? pack,
+  }) {
+    final DivinationPack target = pack ?? kGuanyinPack;
+    if (json['edition'] != target.edition) {
+      throw FormatException('不支持的内容资料版本：${json['edition']}');
     }
-    if (json['version'] != 1) {
-      throw FormatException('不支持的灵课资料版本号：${json['version']}');
+    final Object? version = json['version'];
+    if (version != 1 && version != 2) {
+      throw FormatException('不支持的内容资料版本号：$version');
     }
     final Object? title = json['title'];
     if (title is! String || title.trim().isEmpty) {
-      throw const FormatException('灵课资料缺少标题');
+      throw const FormatException('内容资料缺少标题');
     }
     final Object? source = json['source'];
-    final Object? rawLessons = json['lessons'];
-    if (rawLessons is! List) {
-      throw const FormatException('灵课资料缺少 lessons 数组');
-    }
+
     final List<Lesson> lessons = <Lesson>[];
-    for (final Object? item in rawLessons) {
-      if (item is! Map<String, dynamic>) {
-        throw const FormatException('灵课条目必须是对象');
+    if (json['lessons'] is List) {
+      for (final Object? item in json['lessons'] as List<dynamic>) {
+        if (item is! Map<String, dynamic>) {
+          throw const FormatException('条目必须是对象');
+        }
+        lessons.add(Lesson.fromJson(item).withUnit(target.unit));
       }
-      lessons.add(Lesson.fromJson(item));
+    } else if (json['entries'] is List) {
+      for (final Object? item in json['entries'] as List<dynamic>) {
+        if (item is! Map<String, dynamic>) {
+          throw const FormatException('条目必须是对象');
+        }
+        lessons.add(Lesson.fromEntryJson(item).withUnit(target.unit));
+      }
+    } else {
+      throw const FormatException('内容资料缺少 lessons 或 entries 数组');
     }
-    validateLessons(lessons);
+    validateLessons(lessons, target);
 
     final Object? rawFrontMatter = json['frontMatter'];
     final List<OriginalNote> notes = <OriginalNote>[];
@@ -115,35 +144,55 @@ class LessonRepository {
       frontMatter: notes,
       title: title.trim(),
       source: source is String ? source.trim() : '',
+      pack: target,
     );
   }
 
-  /// 数据完整性校验：
-  /// - 数量为 32
-  /// - 课号集合为 1–32
-  /// - 卦象共 32 个、去重后仍为 32 个、每位仅为 0 或 1
-  static void validateLessons(List<Lesson> lessons) {
-    if (lessons.length != 32) {
-      throw FormatException('灵课数量应为 32，实际为 ${lessons.length}');
+  /// 数据完整性校验，按内容包声明的条目数执行：
+  /// - 数量等于 entryCount，编号覆盖 1–entryCount 且不重复
+  /// - 需要卦象的课种：卦象为五位 0/1、互不重复，且覆盖全部组合
+  /// - 其它课种：卦象可省略，若提供仍需合法且不重复
+  static void validateLessons(List<Lesson> lessons, DivinationPack pack) {
+    final int count = pack.entryCount;
+    if (lessons.length != count) {
+      throw FormatException('条目数量应为 $count，实际为 ${lessons.length}');
     }
     final Set<int> ids = lessons.map((Lesson lesson) => lesson.id).toSet();
-    if (ids.length != 32 ||
-        ids.any((int id) => id < 1 || id > 32) ||
-        !ids.containsAll(List<int>.generate(32, (int index) => index + 1))) {
-      throw const FormatException('课号必须覆盖 1–32 且不重复');
+    if (ids.length != count ||
+        ids.any((int id) => id < 1 || id > count) ||
+        !ids.containsAll(List<int>.generate(count, (int index) => index + 1))) {
+      throw FormatException('编号必须覆盖 1–$count 且不重复');
     }
-    final Set<String> patterns =
-        lessons.map((Lesson lesson) => lesson.pattern).toSet();
-    if (patterns.length != 32) {
-      throw const FormatException('卦象必须互不重复');
-    }
-    for (final String pattern in patterns) {
-      if (!RegExp(r'^[01]{5}$').hasMatch(pattern)) {
-        throw FormatException('卦象 $pattern 不是合法的五位 0/1 编码');
+    final List<String> patterns = lessons
+        .map((Lesson lesson) => lesson.pattern)
+        .where((String pattern) => pattern.isNotEmpty)
+        .toList(growable: false);
+    if (pack.usesPattern) {
+      if (patterns.length != count) {
+        throw const FormatException('该课种的每一条都需要卦象');
       }
-    }
-    if (patterns.length != 32) {
-      throw const FormatException('卦象未覆盖全部 32 种五钱结果');
+      final Set<String> unique = patterns.toSet();
+      if (unique.length != count) {
+        throw const FormatException('卦象必须互不重复');
+      }
+      for (final String pattern in unique) {
+        if (!RegExp(r'^[01]{5}$').hasMatch(pattern)) {
+          throw FormatException('卦象 $pattern 不是合法的五位 0/1 编码');
+        }
+      }
+      if (unique.length != 32) {
+        throw const FormatException('卦象未覆盖全部 32 种五钱结果');
+      }
+    } else if (patterns.isNotEmpty) {
+      final Set<String> unique = patterns.toSet();
+      if (unique.length != patterns.length) {
+        throw const FormatException('卦象必须互不重复');
+      }
+      for (final String pattern in unique) {
+        if (!RegExp(r'^[01]{5}$').hasMatch(pattern)) {
+          throw FormatException('卦象 $pattern 不是合法的五位 0/1 编码');
+        }
+      }
     }
   }
 }

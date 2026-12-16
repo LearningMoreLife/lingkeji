@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../app_theme.dart';
 import '../data/event_db.dart';
-import '../data/lesson_repository.dart';
+import '../data/pack_catalog.dart';
 import '../data/record_db.dart';
 import '../models/record_event.dart';
 import '../models/record_tag.dart';
@@ -13,14 +13,14 @@ import 'record_list_page.dart';
 class EventListPage extends StatefulWidget {
   const EventListPage({
     super.key,
-    required this.repository,
+    required this.catalog,
     this.store,
     this.tagSource,
     this.eventSource,
     this.clock,
   });
 
-  final LessonRepository repository;
+  final PackCatalog catalog;
   final RecordStore? store;
   final TagSource? tagSource;
   final EventSource? eventSource;
@@ -157,7 +157,7 @@ class _EventListPageState extends State<EventListPage> {
         onTap: () async {
           await Navigator.of(context).push<void>(MaterialPageRoute<void>(
             builder: (BuildContext context) => RecordListPage(
-              repository: widget.repository,
+              catalog: widget.catalog,
               store: widget.store,
               tagSource: widget.tagSource,
               eventSource: source,

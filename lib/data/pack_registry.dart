@@ -1,0 +1,78 @@
+import '../models/divination_pack.dart';
+
+const String kGuanyinPackId = 'guanyin';
+const String kWenshuPackId = 'wenshu';
+const String kGuandiPackId = 'guandi';
+
+/// 观音灵课：三十二课，五钱卦象。现有真实底本。
+const DivinationPack kGuanyinPack = DivinationPack(
+  id: kGuanyinPackId,
+  displayName: '观音灵课',
+  glyph: '观',
+  unit: '课',
+  listLabel: '灵课',
+  assetPath: 'assets/data/guanyin_lingke.json',
+  edition: 'guanyin_lingke_32',
+  inputType: PackInputType.fiveCoins,
+  entryCount: 32,
+  accentValue: 0xFF33636B,
+  sourceLabel: '华藏净宗学会《观世音菩萨感应灵课》',
+  measurementLabel: '求课时间',
+  searchHint: '搜索卦名、偈语、释卦词',
+  methodLabel: '五钱卦象',
+);
+
+/// 文殊卦：当前为占位示例数据，替换真实底本后把 sample 改为 false。
+const DivinationPack kWenshuPack = DivinationPack(
+  id: kWenshuPackId,
+  displayName: '文殊卦',
+  glyph: '文',
+  unit: '卦',
+  listLabel: '卦',
+  assetPath: 'assets/data/wenshu_gua.json',
+  edition: 'wenshu_gua_sample',
+  inputType: PackInputType.number,
+  entryCount: 32,
+  accentValue: 0xFF8B6B2E,
+  sample: true,
+  sourceLabel: '占位示例数据（待替换为真实底本）',
+  measurementLabel: '求卦时间',
+  searchHint: '搜索卦名、卦辞、解卦',
+  methodLabel: '按卦号',
+);
+
+/// 关帝灵签：一百签，按签号录入。当前为占位示例数据。
+const DivinationPack kGuandiPack = DivinationPack(
+  id: kGuandiPackId,
+  displayName: '关帝灵签',
+  glyph: '关',
+  unit: '签',
+  listLabel: '签',
+  assetPath: 'assets/data/guandi_lingqian.json',
+  edition: 'guandi_lingqian_sample',
+  inputType: PackInputType.number,
+  entryCount: 100,
+  accentValue: 0xFFA6402F,
+  sample: true,
+  sourceLabel: '占位示例数据（待替换为真实底本）',
+  measurementLabel: '求签时间',
+  searchHint: '搜索签题、签诗、解签',
+  methodLabel: '按签号',
+);
+
+/// 所有已登记的内容包，顺序即界面展示顺序。
+const List<DivinationPack> kDivinationPacks = <DivinationPack>[
+  kGuanyinPack,
+  kWenshuPack,
+  kGuandiPack,
+];
+
+DivinationPack packById(String id) {
+  for (final DivinationPack pack in kDivinationPacks) {
+    if (pack.id == id) return pack;
+  }
+  return kGuanyinPack;
+}
+
+List<String> get kAllPackIds =>
+    kDivinationPacks.map((DivinationPack pack) => pack.id).toList();

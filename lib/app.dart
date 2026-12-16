@@ -5,7 +5,8 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'app_theme.dart';
 import 'data/backup_service.dart';
 import 'data/event_db.dart';
-import 'data/lesson_repository.dart';
+import 'data/pack_catalog.dart';
+import 'data/pack_settings.dart';
 import 'data/record_db.dart';
 import 'models/record_tag.dart';
 import 'pages/main_page.dart';
@@ -13,25 +14,27 @@ import 'pages/main_page.dart';
 class LingkeApp extends StatelessWidget {
   const LingkeApp({
     super.key,
-    required this.repository,
+    required this.catalog,
     this.store,
     this.tagSource,
     this.eventSource,
     this.fileIo,
     this.clock,
+    this.packSettings,
   });
 
-  final LessonRepository repository;
+  final PackCatalog catalog;
   final RecordStore? store;
   final TagSource? tagSource;
   final EventSource? eventSource;
   final BackupFileIo? fileIo;
   final DateTime Function()? clock;
+  final PackSettingsSource? packSettings;
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: '观音灵课',
+      title: '灵签记',
       debugShowCheckedModeBanner: false,
       locale: const Locale('zh', 'CN'),
       supportedLocales: const <Locale>[Locale('zh', 'CN')],
@@ -59,12 +62,13 @@ class LingkeApp extends StatelessWidget {
         );
       },
       home: MainPage(
-        repository: repository,
+        catalog: catalog,
         store: store,
         tagSource: tagSource,
         eventSource: eventSource,
         fileIo: fileIo,
         clock: clock,
+        packSettings: packSettings,
       ),
     );
   }

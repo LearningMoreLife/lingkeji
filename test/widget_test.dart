@@ -5,7 +5,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:guanyin_lingke/app.dart';
 import 'package:guanyin_lingke/data/event_db.dart';
 import 'package:guanyin_lingke/data/lesson_repository.dart';
+import 'package:guanyin_lingke/data/pack_catalog.dart';
+import 'package:guanyin_lingke/data/pack_registry.dart';
 import 'package:guanyin_lingke/models/coin_pattern.dart';
+import 'package:guanyin_lingke/models/divination_pack.dart';
 import 'package:guanyin_lingke/models/lesson_record.dart';
 import 'package:guanyin_lingke/models/record_event.dart';
 import 'package:guanyin_lingke/models/record_tag.dart';
@@ -16,12 +19,16 @@ import 'package:guanyin_lingke/widgets/verification_selector.dart';
 import 'support/fakes.dart';
 
 void main() {
-  late LessonRepository repository;
+  late PackCatalog catalog;
 
   setUpAll(() {
-    repository = LessonRepository.fromJsonString(
-      File('assets/data/guanyin_lingke.json').readAsStringSync(),
-    );
+    catalog = PackCatalog(<LessonRepository>[
+      for (final DivinationPack pack in kDivinationPacks)
+        LessonRepository.fromJsonString(
+          File(pack.assetPath).readAsStringSync(),
+          pack: pack,
+        ),
+    ]);
   });
 
   Future<void> pumpApp(
@@ -30,6 +37,8 @@ void main() {
     InMemoryTagSource? tagSource,
     EventSource? eventSource,
     FakeBackupFileIo? fileIo,
+    FakePackSettings? packSettings,
+    PackCatalog? catalogOverride,
     DateTime Function()? clock,
   }) async {
     tester.view.physicalSize = const Size(420, 860);
@@ -38,12 +47,13 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(
       LingkeApp(
-        repository: repository,
+        catalog: catalogOverride ?? catalog,
         store: store,
         tagSource: tagSource ?? InMemoryTagSource(),
         eventSource: eventSource ?? InMemoryEventSource(store),
         fileIo: fileIo ?? FakeBackupFileIo(),
         clock: clock,
+        packSettings: packSettings ?? FakePackSettings(),
       ),
     );
     await tester.pumpAndSettle();
@@ -83,6 +93,7 @@ void main() {
 
   LessonRecord sampleRecord({
     int? id,
+    String packId = 'guanyin',
     int lessonId = 20,
     String question = '所问事项',
     DateTime? divinedAt,
@@ -94,6 +105,7 @@ void main() {
     final DateTime time = divinedAt ?? DateTime(2026, 12, 15, 15, 30);
     return LessonRecord(
       id: id,
+      packId: packId,
       lessonId: lessonId,
       question: question,
       divinedAt: time,
@@ -113,7 +125,7 @@ void main() {
       expect(find.text('我的记录'), findsWidgets);
       expect(find.text('还没有记录'), findsOneWidget);
 
-      await tapNav(tester, '灵课查阅');
+      await tapNav(tester, '查阅');
       expect(find.text('全部灵课 · 32 课'), findsOneWidget);
       await tapKey(tester, 'original-notes');
       expect(find.text('原书说明'), findsOneWidget);
@@ -123,7 +135,7 @@ void main() {
     testWidgets('五钱卦象反查：未输入/部分输入/全部幕面严格区分', (WidgetTester tester) async {
       final InMemoryRecordStore store = InMemoryRecordStore();
       await pumpApp(tester, store: store);
-      await tapNav(tester, '灵课查阅');
+      await tapNav(tester, '查阅');
 
       expect(find.byKey(const ValueKey<String>('pattern-match')), findsNothing);
       expect(find.text('全部灵课 · 32 课'), findsOneWidget);
@@ -173,7 +185,7 @@ void main() {
 
     testWidgets('课号直查与关键词搜索', (WidgetTester tester) async {
       await pumpApp(tester, store: InMemoryRecordStore());
-      await tapNav(tester, '灵课查阅');
+      await tapNav(tester, '查阅');
 
       await tester.enterText(
         find.byKey(const ValueKey<String>('lesson-id-lookup')),
@@ -212,7 +224,7 @@ void main() {
       await pumpApp(tester, store: store, clock: () => fixedNow);
 
       await tapKey(tester, 'add-record');
-      expect(find.text('新增记录'), findsOneWidget);
+      expect(find.text('记一课'), findsOneWidget);
 
       // 只输入两个位置 → 不能保存
       await tester.tap(find.byKey(const ValueKey<String>('coin-slot-0')));
@@ -326,7 +338,7 @@ void main() {
 
       await tapKey(tester, 'record-1');
       expect(find.text('记录详情'), findsOneWidget);
-      expect(find.textContaining('高明居禄位，笼禽得放生。'), findsOneWidget);
+      expect(find.textContaining('高明居禄位'), findsOneWidget);
 
       await tapKey(tester, 'verification-notFulfilled');
       expect(store.records.single.verification, VerificationStatus.notFulfilled);
@@ -442,10 +454,14 @@ void main() {
       expect(find.text('没有找到匹配的记录'), findsOneWidget);
     });
 
-    testWidgets('记录页齿轮进入设置页，包含备份与事件管理入口', (WidgetTester tester) async {
+    testWidgets('「我的」页包含内容包开关、备份与事件管理入口', (WidgetTester tester) async {
       await pumpApp(tester, store: InMemoryRecordStore());
-      await tapKey(tester, 'open-settings');
-      expect(find.text('设置'), findsOneWidget);
+      await tapNav(tester, '我的');
+      expect(find.text('内容包'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey<String>('pack-toggle-guanyin')),
+        findsOneWidget,
+      );
       expect(
         find.byKey(const ValueKey<String>('backup-restore-entry')),
         findsOneWidget,
@@ -560,6 +576,158 @@ void main() {
       expect(find.text('归属与标签'), findsOneWidget);
       expect(find.text('求职'), findsOneWidget);
       expect(find.text('工作'), findsOneWidget);
+    });
+  });
+
+  group('多课种整合', () {
+    testWidgets('记一课切到关帝灵签：按签号录入并保存 packId', (WidgetTester tester) async {
+      final InMemoryRecordStore store = InMemoryRecordStore();
+      await pumpApp(tester, store: store);
+
+      await tapKey(tester, 'add-record');
+      expect(find.byKey(const ValueKey<String>('pack-tile-guandi')), findsOneWidget);
+      await tapKey(tester, 'pack-tile-guandi');
+      expect(find.text('记一签'), findsOneWidget);
+      expect(find.byKey(const ValueKey<String>('lesson-preview')), findsNothing);
+
+      // 越界签号提示
+      await tester.ensureVisible(find.byKey(const ValueKey<String>('number-input')));
+      await tester.enterText(find.byKey(const ValueKey<String>('number-input')), '101');
+      await tester.pumpAndSettle();
+      expect(find.text('签号需在 1–100 之间'), findsOneWidget);
+
+      // 步进器从空值起步 → 1，再直接输入 42
+      await tapKey(tester, 'number-plus');
+      expect(
+        (tester.widget<TextField>(find.byKey(const ValueKey<String>('number-input'))))
+            .controller!
+            .text,
+        '1',
+      );
+      await tester.enterText(find.byKey(const ValueKey<String>('number-input')), '42');
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey<String>('lesson-preview')), findsOneWidget);
+      expect(find.text('第四十二签'), findsWidgets);
+
+      await tapKey(tester, 'save-record');
+      expect(store.records.length, 1);
+      final LessonRecord saved = store.records.single;
+      expect(saved.packId, 'guandi');
+      expect(saved.lessonId, 42);
+      expect(find.text('第四十二签'), findsOneWidget);
+    });
+
+    testWidgets('查阅切到关帝灵签：无卦象卡，签号直查 1–100', (WidgetTester tester) async {
+      await pumpApp(tester, store: InMemoryRecordStore());
+      await tapNav(tester, '查阅');
+      expect(find.byKey(const ValueKey<String>('lookup-pack-guandi')), findsOneWidget);
+      expect(find.byKey(const ValueKey<String>('pattern-match')), findsNothing);
+
+      await tapKey(tester, 'lookup-pack-guandi');
+      expect(find.text('全部签 · 100 签'), findsOneWidget);
+      expect(find.byKey(const ValueKey<String>('pattern-match')), findsNothing);
+      expect(find.byType(CoinPatternInput), findsNothing);
+
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('lesson-id-lookup')),
+        '101',
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('请输入 1–100 的签号'), findsOneWidget);
+
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('lesson-id-lookup')),
+        '42',
+      );
+      await tester.pumpAndSettle();
+      final Finder match = find.byKey(const ValueKey<String>('direct-match'));
+      expect(match, findsOneWidget);
+      expect(
+        find.descendant(of: match, matching: find.text('第四十二签')),
+        findsOneWidget,
+      );
+
+      // 搜索仍按当前课种进行
+      await tester.ensureVisible(find.byKey(const ValueKey<String>('lesson-search')));
+      await tester.enterText(find.byKey(const ValueKey<String>('lesson-search')), '查无此签');
+      await tester.pumpAndSettle();
+      expect(find.text('搜索结果 · 0 签'), findsOneWidget);
+      expect(find.text('没有找到匹配的签'), findsOneWidget);
+    });
+
+    testWidgets('「我的」关闭文殊卦后，记录筛选、查阅与录入都不再出现', (WidgetTester tester) async {
+      final FakePackSettings settings = FakePackSettings();
+      await pumpApp(tester, store: InMemoryRecordStore(), packSettings: settings);
+
+      await tapNav(tester, '我的');
+      await tapKey(tester, 'pack-toggle-wenshu');
+      expect(settings.enabled, <String>{'guanyin', 'guandi'});
+      expect(settings.saveCalls, 1);
+
+      await tapNav(tester, '记录');
+      expect(find.byKey(const ValueKey<String>('pack-filter-guanyin')), findsOneWidget);
+      expect(find.byKey(const ValueKey<String>('pack-filter-guandi')), findsOneWidget);
+      expect(find.byKey(const ValueKey<String>('pack-filter-wenshu')), findsNothing);
+
+      await tapNav(tester, '查阅');
+      expect(find.byKey(const ValueKey<String>('lookup-pack-guandi')), findsOneWidget);
+      expect(find.byKey(const ValueKey<String>('lookup-pack-wenshu')), findsNothing);
+
+      await tapNav(tester, '记录');
+      await tapKey(tester, 'add-record');
+      expect(find.byKey(const ValueKey<String>('pack-tile-guandi')), findsOneWidget);
+      expect(find.byKey(const ValueKey<String>('pack-tile-wenshu')), findsNothing);
+    });
+
+    testWidgets('至少保留一个内容包，关闭最后一个被拒绝', (WidgetTester tester) async {
+      final FakePackSettings settings =
+          FakePackSettings(<String>{'guanyin'});
+      await pumpApp(tester, store: InMemoryRecordStore(), packSettings: settings);
+
+      await tapNav(tester, '我的');
+      await tapKey(tester, 'pack-toggle-guanyin');
+      expect(settings.saveCalls, 0);
+      expect(settings.enabled, <String>{'guanyin'});
+      expect(find.text('至少保留一个内容包'), findsOneWidget);
+
+      // 单课种时列表页不显示筛选胶囊
+      await tapNav(tester, '记录');
+      expect(find.byKey(const ValueKey<String>('pack-filter-guanyin')), findsNothing);
+    });
+
+    testWidgets('关帝记录与观音记录共存：按课种筛选且详情归属正确', (WidgetTester tester) async {
+      final InMemoryRecordStore store = InMemoryRecordStore(<LessonRecord>[
+        sampleRecord(id: 1, lessonId: 20, question: '观音所问'),
+        sampleRecord(
+          id: 2,
+          packId: 'guandi',
+          lessonId: 42,
+          question: '关帝所问',
+          divinedAt: DateTime(2026, 12, 14),
+        ),
+      ]);
+      await pumpApp(tester, store: store);
+
+      expect(find.text('观音所问'), findsOneWidget);
+      expect(find.text('关帝所问'), findsOneWidget);
+      expect(find.byKey(const ValueKey<String>('record-2')), findsOneWidget);
+
+      await tapKey(tester, 'pack-filter-guandi');
+      expect(find.byKey(const ValueKey<String>('record-2')), findsOneWidget);
+      expect(find.byKey(const ValueKey<String>('record-1')), findsNothing);
+
+      await tapKey(tester, 'record-2');
+      expect(find.text('关帝灵签 · 第四十二签'), findsOneWidget);
+      // 编辑页默认沿用原课种
+      await tapKey(tester, 'edit-record');
+      expect(find.text('编辑记录'), findsOneWidget);
+      expect(find.byKey(const ValueKey<String>('number-input')), findsOneWidget);
+      expect(
+        (tester.widget<TextField>(find.byKey(const ValueKey<String>('number-input'))))
+            .controller!
+            .text,
+        '42',
+      );
     });
   });
 }

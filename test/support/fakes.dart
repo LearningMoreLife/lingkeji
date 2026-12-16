@@ -1,5 +1,6 @@
 import 'package:guanyin_lingke/data/backup_service.dart';
 import 'package:guanyin_lingke/data/event_db.dart';
+import 'package:guanyin_lingke/data/pack_settings.dart';
 import 'package:guanyin_lingke/data/record_db.dart';
 import 'package:guanyin_lingke/models/lesson_record.dart';
 import 'package:guanyin_lingke/models/record_event.dart';
@@ -287,6 +288,28 @@ class InMemoryEventSource implements EventSource {
       }
     }
     return changed;
+  }
+}
+
+/// 内存内容包开关：null 表示从未设置过（默认全启用）。
+class FakePackSettings implements PackSettingsSource {
+  FakePackSettings([this.enabled]);
+
+  Set<String>? enabled;
+  bool failSave = false;
+  int saveCalls = 0;
+
+  @override
+  Future<Set<String>?> loadEnabledPackIds() async {
+    final Set<String>? current = enabled;
+    return current == null ? null : Set<String>.of(current);
+  }
+
+  @override
+  Future<void> saveEnabledPackIds(Set<String> ids) async {
+    saveCalls++;
+    if (failSave) throw StateError('save failed');
+    enabled = Set<String>.of(ids);
   }
 }
 

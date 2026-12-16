@@ -2,25 +2,29 @@ import 'package:flutter/material.dart';
 
 import '../app_theme.dart';
 import '../data/event_db.dart';
-import '../data/lesson_repository.dart';
+import '../data/pack_catalog.dart';
 import '../data/record_db.dart';
 import '../data/tag_db.dart';
+import '../models/divination_pack.dart';
 import '../models/lesson_record.dart';
 import '../models/record_event.dart';
 import '../models/record_tag.dart';
+import '../models/verification_status.dart';
 import '../widgets/app_card.dart';
 import '../widgets/event_picker.dart';
+import '../widgets/pack_badge.dart';
 import '../widgets/record_card.dart';
 import '../widgets/tag_editor.dart';
+import 'event_list_page.dart';
 import 'record_detail_page.dart';
 import 'record_edit_page.dart';
-import 'settings_page.dart';
 
-/// 我的记录：按求课时间倒序的列表、搜索、事件/标签筛选、新增、多选批量归属。
+/// 我的记录：按时间倒序的列表、课种筛选、搜索、事件/标签筛选、新增、多选批量归属。
 class RecordListPage extends StatefulWidget {
   const RecordListPage({
     super.key,
-    required this.repository,
+    required this.catalog,
+    this.enabledPackIds,
     this.store,
     this.tagSource,
     this.eventSource,
@@ -28,7 +32,8 @@ class RecordListPage extends StatefulWidget {
     this.clock,
   });
 
-  final LessonRepository repository;
+  final PackCatalog catalog;
+  final Set<String>? enabledPackIds;
   final RecordStore? store;
   final TagSource? tagSource;
   final EventSource? eventSource;
@@ -55,16 +60,35 @@ class _RecordListPageState extends State<RecordListPage> {
   bool _busy = false;
   String? _error;
   String _query = '';
+  String _packFilter = 'all';
 
   RecordStore get _store => widget.store ?? RecordDb.instance;
   TagSource get _tagSource => widget.tagSource ?? TagDb.instance;
   EventSource get _eventSource => widget.eventSource ?? EventDb.instance;
   bool get _selecting => _selectedIds.isNotEmpty;
 
+  Set<String> get _enabledPackIds => widget.enabledPackIds ??
+      widget.catalog.packs
+          .map((DivinationPack pack) => pack.id)
+          .toSet();
+
+  List<DivinationPack> get _enabledPacks => widget.catalog.packs
+      .where((DivinationPack pack) => _enabledPackIds.contains(pack.id))
+      .toList(growable: false);
+
   @override
   void initState() {
     super.initState();
     _load();
+  }
+
+  @override
+  void didUpdateWidget(covariant RecordListPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final Set<String> enabled = _enabledPackIds;
+    if (_packFilter != 'all' && !enabled.contains(_packFilter)) {
+      _packFilter = 'all';
+    }
   }
 
   @override
@@ -140,6 +164,9 @@ class _RecordListPageState extends State<RecordListPage> {
         _events.map((RecordEvent event) => event.id).toSet();
     final Map<int, String> names = _eventNames;
     return _records.where((LessonRecord record) {
+      if (_packFilter != 'all' && record.packId != _packFilter) {
+        return false;
+      }
       if (applyTags && !matchesRecordTags(record.tags, _filterTagIds)) {
         return false;
       }
@@ -147,12 +174,15 @@ class _RecordListPageState extends State<RecordListPage> {
         return false;
       }
       if (query.isEmpty) return true;
-      final String name = widget.repository.byId(record.lessonId)?.name ?? '';
+      final DivinationPack pack = widget.catalog.packOf(record.packId);
+      final String name =
+          widget.catalog.lesson(record.packId, record.lessonId)?.name ?? '';
       final String eventName = names[record.eventId] ?? '';
       final String tagText =
           record.tags.map((RecordTag tag) => tag.name).join(' ');
       return (idQuery != null && record.lessonId == idQuery) ||
           name.toLowerCase().contains(query) ||
+          pack.displayName.toLowerCase().contains(query) ||
           eventName.toLowerCase().contains(query) ||
           tagText.toLowerCase().contains(query) ||
           record.question.toLowerCase().contains(query) ||
@@ -190,11 +220,11 @@ class _RecordListPageState extends State<RecordListPage> {
     return name ?? '已归档事件';
   }
 
-  Future<void> _openSettings() async {
+  Future<void> _openEventManager() async {
     await Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
-        builder: (_) => SettingsPage(
-          repository: widget.repository,
+        builder: (_) => EventListPage(
+          catalog: widget.catalog,
           store: widget.store,
           tagSource: widget.tagSource,
           eventSource: widget.eventSource,
@@ -209,7 +239,9 @@ class _RecordListPageState extends State<RecordListPage> {
     await Navigator.of(context).push<bool>(
       MaterialPageRoute<bool>(
         builder: (_) => RecordEditPage(
-          repository: widget.repository,
+          catalog: widget.catalog,
+          initialPackId: _packFilter == 'all' ? null : _packFilter,
+          enabledPackIds: _enabledPackIds,
           store: _store,
           tagSource: widget.tagSource,
           eventSource: widget.eventSource,
@@ -225,7 +257,7 @@ class _RecordListPageState extends State<RecordListPage> {
       MaterialPageRoute<bool>(
         builder: (_) => RecordDetailPage(
           record: record,
-          repository: widget.repository,
+          catalog: widget.catalog,
           store: _store,
           tagSource: widget.tagSource,
           eventSource: widget.eventSource,
@@ -260,7 +292,7 @@ class _RecordListPageState extends State<RecordListPage> {
       return;
     }
     if (value == 'manage') {
-      await _openSettings();
+      await _openEventManager();
       return;
     }
     setState(() {
@@ -403,7 +435,7 @@ class _RecordListPageState extends State<RecordListPage> {
     );
   }
 
-  Widget _body(BuildContext context) {
+  Widget _body(BuildContext context, List<LessonRecord> filtered) {
     final ThemeData theme = Theme.of(context);
     final ColorScheme colors = theme.colorScheme;
     if (_loading) {
@@ -446,7 +478,7 @@ class _RecordListPageState extends State<RecordListPage> {
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  '点击右下角的 + 新增一条求课记录。',
+                  '点击右下角「记一课」新增一条记录。',
                   textAlign: TextAlign.center,
                   style: theme.textTheme.bodyMedium?.copyWith(
                     color: colors.onSurfaceVariant,
@@ -458,14 +490,16 @@ class _RecordListPageState extends State<RecordListPage> {
         ),
       );
     }
-    final List<LessonRecord> filtered = _filtered;
     if (filtered.isEmpty) {
+      final bool narrowed = _query.trim().isNotEmpty ||
+          !_eventFilter.isAll ||
+          _filterTagIds.isNotEmpty;
       return _refreshableEmpty(
         Center(
           child: Padding(
             padding: const EdgeInsets.all(24),
             child: Text(
-              '没有找到匹配的记录',
+              narrowed ? '没有找到匹配的记录' : '这个课种还没有记录',
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: colors.onSurfaceVariant,
               ),
@@ -484,10 +518,12 @@ class _RecordListPageState extends State<RecordListPage> {
         itemBuilder: (BuildContext context, int index) {
           final LessonRecord record = filtered[index];
           final int? eventId = record.eventId;
+          final DivinationPack pack = widget.catalog.packOf(record.packId);
           return RecordCard(
             key: ValueKey<String>('record-${record.id}'),
             record: record,
-            lesson: widget.repository.byId(record.lessonId),
+            lesson: widget.catalog.lesson(record.packId, record.lessonId),
+            pack: pack,
             eventName: eventId == null ? null : names[eventId],
             selected: record.id != null && _selectedIds.contains(record.id),
             onTap: () =>
@@ -495,6 +531,35 @@ class _RecordListPageState extends State<RecordListPage> {
             onLongPress: _selecting ? null : () => _enterSelect(record),
           );
         },
+      ),
+    );
+  }
+
+  Widget _packBar(BuildContext context) {
+    final List<DivinationPack> packs = _enabledPacks;
+    if (packs.length <= 1) return const SizedBox.shrink();
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+      child: Row(
+        children: <Widget>[
+          PackChip(
+            key: const ValueKey<String>('pack-filter-all'),
+            label: '全部',
+            selected: _packFilter == 'all',
+            onTap: () => setState(() => _packFilter = 'all'),
+          ),
+          for (final DivinationPack pack in packs) ...<Widget>[
+            const SizedBox(width: 8),
+            PackChip(
+              key: ValueKey<String>('pack-filter-${pack.id}'),
+              label: pack.displayName,
+              pack: pack,
+              selected: _packFilter == pack.id,
+              onTap: () => setState(() => _packFilter = pack.id),
+            ),
+          ],
+        ],
       ),
     );
   }
@@ -678,6 +743,9 @@ class _RecordListPageState extends State<RecordListPage> {
         .toSet();
     final bool allSelected = visibleIds.isNotEmpty &&
         visibleIds.every(_selectedIds.contains);
+    final int waitCount = filtered
+        .where((LessonRecord r) => r.verification == VerificationStatus.pending)
+        .length;
     return Scaffold(
       appBar: AppBar(
         leading: _selecting
@@ -695,27 +763,21 @@ class _RecordListPageState extends State<RecordListPage> {
               key: const ValueKey<String>('select-all-visible'),
               onPressed: filtered.isEmpty ? null : _selectAll,
               child: Text(allSelected ? '取消全选' : '全选'),
-            )
-          else
-            IconButton(
-              key: const ValueKey<String>('open-settings'),
-              tooltip: '设置',
-              onPressed: _openSettings,
-              icon: const Icon(Icons.settings_outlined),
             ),
         ],
       ),
       bottomNavigationBar: _selecting ? _selectionBar(context) : null,
       body: Column(
         children: <Widget>[
+          _packBar(context),
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
             child: TextField(
               key: const ValueKey<String>('record-search'),
               controller: _searchCtrl,
               decoration: lingkeFieldDecoration(
                 context,
-                hintText: '搜索课号、卦名、所问事项、备注',
+                hintText: '搜索编号、名称、所问事项、备注',
                 prefixIcon: const Icon(Icons.search, size: 20),
                 suffixIcon: _query.trim().isEmpty
                     ? null
@@ -732,16 +794,39 @@ class _RecordListPageState extends State<RecordListPage> {
             ),
           ),
           if (!_selecting) _filterBar(context),
-          Expanded(child: _body(context)),
+          if (!_loading && _error == null && _records.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+              child: Row(
+                children: <Widget>[
+                  Expanded(
+                    child: Text(
+                      '共 ${filtered.length} 条 · 待验证 $waitCount',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                  Text(
+                    '按时间倒序',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          Expanded(child: _body(context, filtered)),
         ],
       ),
       floatingActionButton: _selecting
           ? null
-          : FloatingActionButton(
+          : FloatingActionButton.extended(
               key: const ValueKey<String>('add-record'),
               tooltip: '新增记录',
               onPressed: _openEditor,
-              child: const Icon(Icons.add),
+              icon: const Icon(Icons.edit_outlined, size: 19),
+              label: const Text('记一课'),
             ),
       backgroundColor: theme.colorScheme.surface,
     );

@@ -3,10 +3,14 @@ import 'verification_status.dart';
 
 const Object _unsetEventId = Object();
 
-/// 一条求课记录。
+/// 默认课种：旧数据与旧备份没有 pack_id 时都归入观音灵课。
+const String kDefaultPackId = 'guanyin';
+
+/// 一条求课（求签 / 求卦）记录。
 class LessonRecord {
   const LessonRecord({
     this.id,
+    this.packId = kDefaultPackId,
     required this.lessonId,
     this.question = '',
     required this.divinedAt,
@@ -21,7 +25,10 @@ class LessonRecord {
   /// 数据库主键，插入前为 null。
   final int? id;
 
-  /// 课号 1–32。
+  /// 所属内容包，如 guanyin / wenshu / guandi。
+  final String packId;
+
+  /// 包内编号：观音 1–32 课，关帝 1–100 签。
   final int lessonId;
 
   /// 所问事项，可为空。
@@ -47,6 +54,7 @@ class LessonRecord {
 
   LessonRecord copyWith({
     int? id,
+    String? packId,
     int? lessonId,
     String? question,
     DateTime? divinedAt,
@@ -59,6 +67,7 @@ class LessonRecord {
   }) {
     return LessonRecord(
       id: id ?? this.id,
+      packId: packId ?? this.packId,
       lessonId: lessonId ?? this.lessonId,
       question: question ?? this.question,
       divinedAt: divinedAt ?? this.divinedAt,
@@ -82,6 +91,7 @@ class LessonRecord {
   Map<String, Object?> toDbMap({bool includeId = false}) {
     return <String, Object?>{
       if (includeId) 'id': id,
+      'pack_id': packId,
       'lesson_id': lessonId,
       'question': question,
       'divined_at': divinedAt.millisecondsSinceEpoch,
@@ -103,8 +113,13 @@ class LessonRecord {
     }
 
     final Object? rawEventId = map['event_id'];
+    final Object? rawPackId = map['pack_id'];
+    final String packId = rawPackId is String && rawPackId.trim().isNotEmpty
+        ? rawPackId.trim()
+        : kDefaultPackId;
     return LessonRecord(
       id: map['id'] == null ? null : readInt('id'),
+      packId: packId,
       lessonId: readInt('lesson_id'),
       question: (map['question'] as String?) ?? '',
       divinedAt: DateTime.fromMillisecondsSinceEpoch(readInt('divined_at')),

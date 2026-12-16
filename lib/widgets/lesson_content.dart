@@ -1,101 +1,136 @@
 import 'package:flutter/material.dart';
 
+import '../models/divination_pack.dart';
 import '../models/lesson.dart';
+import 'app_card.dart';
 import 'coin_pattern_display.dart';
 
-/// 统一的课文展示组件：记录详情与灵课详情共用。
-class LessonContent extends StatelessWidget {
-  const LessonContent({
+/// 按内容包渲染课文分区：每个分区一张白卡，标题前有课种辅色短竖线。
+///
+/// 偈语 / 签诗等韵文分区居中以衬线大字排列，其余分区按正文段落排版。
+class LessonSections extends StatelessWidget {
+  const LessonSections({
     super.key,
     required this.lesson,
-    this.showPattern = true,
-    this.showExplanation = true,
+    required this.pack,
+    this.showPattern = false,
   });
 
   final Lesson lesson;
+  final DivinationPack pack;
   final bool showPattern;
-  final bool showExplanation;
+
+  bool _isChant(LessonSection section) {
+    final String title = section.title;
+    return title.contains('偈') || title.contains('诗');
+  }
 
   @override
   Widget build(BuildContext context) {
-    final ThemeData theme = Theme.of(context);
-    final ColorScheme colors = theme.colorScheme;
+    final Brightness brightness = Theme.of(context).brightness;
+    final Color accent = pack.accentFor(brightness);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: <Widget>[
-            Expanded(
-              child: Text(
-                lesson.title,
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
+        if (showPattern && lesson.hasPattern)
+          LingkeCard(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: CoinPatternDisplay.pattern(lesson.pattern),
             ),
-            const SizedBox(width: 8),
-            LessonGradeChip(grade: lesson.grade),
-          ],
-        ),
-        if (showPattern) ...<Widget>[
-          const SizedBox(height: 12),
-          CoinPatternDisplay.pattern(lesson.pattern),
-        ],
-        const SizedBox(height: 14),
-        Divider(height: 1, color: colors.outlineVariant.withValues(alpha: 0.6)),
-        const SizedBox(height: 10),
-        _SectionTitle(title: '偈语'),
-        const SizedBox(height: 4),
-        Text(
-          '${lesson.verse[0]}，${lesson.verse[1]}。${lesson.verse[2]}，${lesson.verse[3]}。',
-          style: theme.textTheme.bodyLarge?.copyWith(
-            height: 1.85,
-            letterSpacing: 0.4,
-            color: colors.onSurface,
           ),
-        ),
-        if (showExplanation) ...<Widget>[
-          const SizedBox(height: 12),
-          _SectionTitle(title: '释卦词'),
-          const SizedBox(height: 4),
-          for (final String line in lesson.explanation)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 2),
-              child: Text(
-                line,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  height: 1.75,
-                  color: colors.onSurfaceVariant,
-                ),
-              ),
-            ),
+        for (int i = 0; i < lesson.sections.length; i++) ...<Widget>[
+          if (i > 0 || (showPattern && lesson.hasPattern)) const SizedBox(height: 10),
+          _SectionCard(
+            section: lesson.sections[i],
+            accent: accent,
+            chant: _isChant(lesson.sections[i]),
+          ),
         ],
       ],
     );
   }
 }
 
-class _SectionTitle extends StatelessWidget {
-  const _SectionTitle({required this.title});
+class _SectionCard extends StatelessWidget {
+  const _SectionCard({
+    required this.section,
+    required this.accent,
+    required this.chant,
+  });
 
-  final String title;
+  final LessonSection section;
+  final Color accent;
+  final bool chant;
 
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
-    return Text(
-      title,
-      style: theme.textTheme.labelMedium?.copyWith(
-        color: theme.colorScheme.primary,
-        fontWeight: FontWeight.w700,
-        letterSpacing: 1.0,
+    final ColorScheme colors = theme.colorScheme;
+    return LingkeCard(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Row(
+              children: <Widget>[
+                Container(
+                  width: 3,
+                  height: 13,
+                  decoration: BoxDecoration(
+                    color: accent,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  section.title,
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: colors.onSurfaceVariant,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 1.0,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            if (chant)
+              for (final String line in section.lines)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 3),
+                  child: Text(
+                    line,
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.titleLarge?.copyWith(
+                      fontSize: 19,
+                      height: 1.7,
+                      letterSpacing: 2.0,
+                      fontWeight: FontWeight.w600,
+                      color: colors.onSurface,
+                    ),
+                  ),
+                )
+            else
+              for (final String line in section.lines)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 3),
+                  child: Text(
+                    line,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      height: 1.8,
+                      color: colors.onSurface,
+                    ),
+                  ),
+                ),
+          ],
+        ),
       ),
     );
   }
 }
 
-/// 等第小标签：上上/中上/中平/下下。
+/// 等第小标签：上上 / 上吉为绿，中平 / 中上为琥珀，下下等为红。
 class LessonGradeChip extends StatelessWidget {
   const LessonGradeChip({super.key, required this.grade});
 
@@ -103,24 +138,27 @@ class LessonGradeChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ColorScheme colors = Theme.of(context).colorScheme;
-    final bool bad = grade == '下下' || grade == '下中' || grade == '下上';
-    final Color fg = bad
-        ? (colors.brightness == Brightness.dark
-            ? const Color(0xFFFF9B98)
-            : const Color(0xFFB3413F))
-        : colors.brightness == Brightness.dark
-            ? const Color(0xFF8FD3C9)
-            : colors.primary;
+    final Brightness brightness = Theme.of(context).brightness;
+    final bool dark = brightness == Brightness.dark;
+    final bool bad = grade.startsWith('下') || grade.contains('凶');
+    final bool good = grade.startsWith('上') || grade.contains('吉');
+    final Color fg;
+    if (bad) {
+      fg = dark ? const Color(0xFFFF9B98) : const Color(0xFFB3413F);
+    } else if (good) {
+      fg = dark ? const Color(0xFF8FD3B8) : const Color(0xFF2E7D4F);
+    } else {
+      fg = dark ? const Color(0xFFE8C27A) : const Color(0xFFB7791F);
+    }
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
       decoration: BoxDecoration(
-        color: fg.withValues(alpha: 0.11),
+        color: fg.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(999),
       ),
       child: Text(
         grade,
-        style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: fg),
+        style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: fg),
       ),
     );
   }

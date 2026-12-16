@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../data/event_db.dart';
-import '../data/lesson_repository.dart';
+import '../data/pack_catalog.dart';
 import '../data/record_db.dart';
+import '../models/divination_pack.dart';
 import '../models/lesson.dart';
 import '../models/lesson_record.dart';
 import '../models/record_event.dart';
@@ -10,17 +11,19 @@ import '../models/record_tag.dart';
 import '../models/verification_status.dart';
 import '../utils/date_time_format.dart';
 import '../widgets/app_card.dart';
+import '../widgets/coin_pattern_display.dart';
 import '../widgets/lesson_content.dart';
+import '../widgets/pack_badge.dart';
 import '../widgets/verification_selector.dart';
 import 'record_edit_page.dart';
 
-/// 记录详情：展示所问事项、求课时间、灵课结果、应验状态与个人备注；
+/// 记录详情：头部是课种印章、编号名称、等第与卦象；正文按内容包分区渲染；
 /// 支持直接修改应验状态（立即保存，失败回退）、编辑与删除。
 class RecordDetailPage extends StatefulWidget {
   const RecordDetailPage({
     super.key,
     required this.record,
-    required this.repository,
+    required this.catalog,
     this.store,
     this.tagSource,
     this.eventSource,
@@ -28,7 +31,7 @@ class RecordDetailPage extends StatefulWidget {
   });
 
   final LessonRecord record;
-  final LessonRepository repository;
+  final PackCatalog catalog;
   final RecordStore? store;
   final TagSource? tagSource;
   final EventSource? eventSource;
@@ -110,7 +113,7 @@ class _RecordDetailPageState extends State<RecordDetailPage> {
     final bool? changed = await Navigator.of(context).push<bool>(
       MaterialPageRoute<bool>(
         builder: (_) => RecordEditPage(
-          repository: widget.repository,
+          catalog: widget.catalog,
           store: _store,
           tagSource: widget.tagSource,
           eventSource: widget.eventSource,
@@ -174,11 +177,68 @@ class _RecordDetailPageState extends State<RecordDetailPage> {
     }
   }
 
+  Widget _heroCard(
+    BuildContext context,
+    DivinationPack pack,
+    Lesson? lesson,
+  ) {
+    final ThemeData theme = Theme.of(context);
+    final ColorScheme colors = theme.colorScheme;
+    final String numberLabel =
+        lesson?.numberLabel ?? '第${_record.lessonId}${pack.unit}';
+    return LingkeCard(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: <Widget>[
+                PackSeal(pack: pack, size: 22),
+                const SizedBox(width: 8),
+                Text(
+                  '${pack.displayName} · $numberLabel',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colors.onSurfaceVariant,
+                    letterSpacing: 0.6,
+                  ),
+                ),
+              ],
+            ),
+            if (lesson != null && lesson.name.isNotEmpty) ...<Widget>[
+              const SizedBox(height: 12),
+              Text(
+                lesson.name,
+                textAlign: TextAlign.center,
+                style: theme.textTheme.headlineMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 2.0,
+                  fontSize: 30,
+                ),
+              ),
+            ],
+            if (lesson != null) ...<Widget>[
+              const SizedBox(height: 10),
+              Center(child: LessonGradeChip(grade: lesson.grade)),
+              if (lesson.hasPattern) ...<Widget>[
+                const SizedBox(height: 14),
+                CoinPatternDisplay.pattern(lesson.pattern, coinSize: 34),
+              ],
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final ColorScheme colors = theme.colorScheme;
-    final Lesson? lesson = widget.repository.byId(_record.lessonId);
+    final DivinationPack pack = widget.catalog.packOf(_record.packId);
+    final Lesson? lesson =
+        widget.catalog.lesson(_record.packId, _record.lessonId);
     final String question = _record.question.trim();
     return Scaffold(
       appBar: AppBar(
@@ -204,34 +264,41 @@ class _RecordDetailPageState extends State<RecordDetailPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
+            _heroCard(context, pack, lesson),
+            const SizedBox(height: 10),
             lingkeSection(context, <Widget>[
+              lingkeSectionTitle(context, '所问事项'),
+              const SizedBox(height: 8),
               Text(
                 question.isEmpty ? '（未填写所问事项）' : question,
                 style: theme.textTheme.titleMedium?.copyWith(
                   fontWeight: FontWeight.w700,
-                  color: question.isEmpty ? colors.onSurfaceVariant : colors.onSurface,
+                  color: question.isEmpty
+                      ? colors.onSurfaceVariant
+                      : colors.onSurface,
                 ),
               ),
               const SizedBox(height: 6),
               Text(
-                '求课时间 · ${formatRecordTime(_record.divinedAt)} '
+                '${pack.measurementLabel} · ${formatRecordTime(_record.divinedAt)} '
                 '${formatRecordWeekday(_record.divinedAt)}',
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: colors.onSurfaceVariant,
                 ),
               ),
             ]),
-            const SizedBox(height: 12),
-            lingkeSection(context, <Widget>[
-              if (lesson == null)
+            const SizedBox(height: 10),
+            if (lesson == null)
+              lingkeSection(context, <Widget>[
                 Text(
-                  '课号 ${_record.lessonId} 对应的灵课不存在',
-                  style: theme.textTheme.bodyMedium?.copyWith(color: colors.error),
-                )
-              else
-                LessonContent(lesson: lesson),
-            ]),
-            const SizedBox(height: 12),
+                  '${pack.unit}号 ${_record.lessonId} 对应的内容不存在',
+                  style: theme.textTheme.bodyMedium
+                      ?.copyWith(color: colors.error),
+                ),
+              ])
+            else
+              LessonSections(lesson: lesson, pack: pack),
+            const SizedBox(height: 10),
             lingkeSection(context, <Widget>[
               Row(
                 children: <Widget>[
@@ -251,7 +318,7 @@ class _RecordDetailPageState extends State<RecordDetailPage> {
                 enabled: !_savingStatus,
               ),
             ]),
-            const SizedBox(height: 12),
+            const SizedBox(height: 10),
             lingkeSection(context, <Widget>[
               lingkeSectionTitle(context, '归属与标签'),
               const SizedBox(height: 10),
@@ -300,7 +367,7 @@ class _RecordDetailPageState extends State<RecordDetailPage> {
                   ],
                 ),
             ]),
-            const SizedBox(height: 12),
+            const SizedBox(height: 10),
             lingkeSection(context, <Widget>[
               lingkeSectionTitle(context, '个人备注'),
               const SizedBox(height: 8),

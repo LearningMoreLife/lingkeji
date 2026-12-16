@@ -1,5 +1,9 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:guanyin_lingke/data/event_db.dart';
 import 'package:guanyin_lingke/data/record_db.dart';
+import 'package:guanyin_lingke/data/tag_storage.dart';
 import 'package:guanyin_lingke/models/lesson_record.dart';
 import 'package:guanyin_lingke/models/verification_status.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -108,15 +112,19 @@ void main() {
     expect(updated.verification, VerificationStatus.notFulfilled);
   });
 
-  test('数据库约束拒绝越界课号与非法应验状态', () async {
+  test('数据库约束拒绝越界编号与非法应验状态', () async {
     await expectLater(
-      db.insert(makeRecord(lessonId: 33)),
+      db.insert(makeRecord(lessonId: 1001)),
       throwsA(isA<DatabaseException>()),
     );
     await expectLater(
       db.insert(makeRecord(lessonId: 0)),
       throwsA(isA<DatabaseException>()),
     );
+    // 放宽后 100 签编号可正常写入
+    final int guandiId = await db.insert(makeRecord(lessonId: 100).copyWith(packId: 'guandi'));
+    expect((await db.queryById(guandiId))!.packId, 'guandi');
+    expect((await db.queryById(guandiId))!.lessonId, 100);
     // 直接用原始 SQL 写入非法应验状态，确认表上的 CHECK 约束生效
     final Database raw = await databaseFactoryFfi.openDatabase(
       inMemoryDatabasePath,
@@ -136,6 +144,74 @@ void main() {
       }),
       throwsA(isA<DatabaseException>()),
     );
+  });
+
+  test('v2 → v3 迁移：旧记录归入观音灵课，编号上限放宽', () async {
+    final Directory dir = await Directory.systemTemp.createTemp('lingke_db_');
+    final String path = '${dir.path}/guanyin_lingke.db';
+    addTearDown(() async {
+      await databaseFactoryFfi.deleteDatabase(path);
+      await dir.delete(recursive: true);
+    });
+
+    final Database legacy = await databaseFactoryFfi.openDatabase(
+      path,
+      options: OpenDatabaseOptions(
+        version: 2,
+        onCreate: (Database db, int version) async {
+          await db.execute('''
+CREATE TABLE lesson_record (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    lesson_id INTEGER NOT NULL CHECK(lesson_id BETWEEN 1 AND 32),
+    question TEXT NOT NULL DEFAULT '',
+    divined_at INTEGER NOT NULL,
+    verification INTEGER NOT NULL DEFAULT 1 CHECK(verification IN (0, 1, 2)),
+    note TEXT NOT NULL DEFAULT '',
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    event_id INTEGER
+)''');
+          await db.execute(
+            'CREATE INDEX idx_record_time ON lesson_record(divined_at DESC)',
+          );
+          await db.execute(
+            'CREATE INDEX idx_record_lesson ON lesson_record(lesson_id)',
+          );
+          await db.execute(
+            'CREATE TABLE app_setting (key TEXT PRIMARY KEY, value TEXT NOT NULL)',
+          );
+          await createTagTables(db);
+          await createEventTable(db);
+        },
+      ),
+    );
+    await legacy.insert('lesson_record', <String, Object?>{
+      'lesson_id': 20,
+      'question': '旧记录',
+      'divined_at': DateTime(2026, 1, 1).millisecondsSinceEpoch,
+      'verification': 1,
+      'note': '旧备注',
+      'created_at': DateTime(2026, 1, 1).millisecondsSinceEpoch,
+      'updated_at': DateTime(2026, 1, 1).millisecondsSinceEpoch,
+      'event_id': null,
+    });
+    await legacy.close();
+
+    final RecordDb upgraded = RecordDb.forTesting(databaseFactoryFfi, path: path);
+    addTearDown(upgraded.close);
+    final List<LessonRecord> records = await upgraded.queryAll();
+    expect(records.length, 1);
+    expect(records.single.packId, 'guanyin');
+    expect(records.single.lessonId, 20);
+    expect(records.single.question, '旧记录');
+    expect(records.single.note, '旧备注');
+
+    // 迁移后可以写入第 100 签并区分课种
+    final int id = await upgraded.insert(
+      makeRecord(lessonId: 100).copyWith(packId: 'guandi'),
+    );
+    expect((await upgraded.queryById(id))!.packId, 'guandi');
+    expect(await upgraded.count(), 2);
   });
 
   test('覆盖恢复保留记录与应验状态；失败整体回滚', () async {
