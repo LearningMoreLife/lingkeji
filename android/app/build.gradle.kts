@@ -1,3 +1,4 @@
+import java.io.FileInputStream
 import java.util.Properties
 
 plugins {
@@ -11,7 +12,7 @@ plugins {
 val keystoreProperties = Properties()
 val keystorePropertiesFile = rootProject.file("key.properties")
 if (keystorePropertiesFile.exists()) {
-    keystorePropertiesFile.withInputStream { input ->
+    FileInputStream(keystorePropertiesFile).use { input ->
         keystoreProperties.load(input)
     }
 }
