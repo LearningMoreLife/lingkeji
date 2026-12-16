@@ -73,7 +73,7 @@ void main() {
   late Directory tmp;
 
   setUp(() async {
-    tmp = await Directory.systemTemp.createTemp('zhancha_update_test');
+    tmp = await Directory.systemTemp.createTemp('lingkeji_update_test');
   });
 
   tearDown(() async {

@@ -23,7 +23,7 @@
   - 旧版 `lingqianji.backup`、`guanyinLingke.backup` v1 与 `lingqianji.fullBackup`、`guanyinLingke.fullBackup` 备份文件仍可读取并走恢复流程。
   - **WebDAV 云端备份**：配置自己的 WebDAV（坚果云、Nextcloud 等），支持测试连接、上传、列出、下载、删除；默认目录 `/lingkeji`。
   - **自动备份**：每次打开 / 每天 / 每 3 天 / 每周，可分别开启本机与云端；内容没变不重复写；退后台没传完下次启动补传；本机自动备份保留 180 天、最多 300 份，云端保留 30 天、最多 60 份，手动备份不参与自动清理。
-- **应用内更新**：设置页底部版本行可手动检查更新，启动后延迟自动检查；支持清单解析、多源下载、断点续传、大小与 sha256 校验、系统安装和下载完成通知。**更新源地址目前留空占位**：未配置时检查更新会提示「尚未配置更新源」，不会误下载其他应用的包。
+- **应用内更新**：设置页底部版本行可手动检查更新，启动后延迟自动检查；支持清单解析、多源下载、断点续传、大小与 sha256 校验、系统安装和下载完成通知。更新地址与 zhanchaApp 同一套约定：主清单在缤纷云 `lingkeji-packages` 桶，安装包走 CNB `letcodeflyaway/lingkeji-release` / R2（可选）/ 本仓库 GitHub Release，落地页在 <https://learningmorelife.github.io/lingkeji/>。详见 [docs/in-app-update.md](docs/in-app-update.md)。
 
 ## 数据底本
 
@@ -80,6 +80,6 @@ flutter build apk --release
 - 当前依赖：`flutter_localizations`（SDK）、`sqflite`、`path`、`file_picker`、`crypto`、`package_info_plus`、`path_provider`、`share_plus`、`url_launcher`、`xml`；测试额外使用 `sqflite_common_ffi`。
 - 应用图标为方案 C「课字印」，`docs/app_icon.png` 为 512px 预览；各密度 `android/app/src/main/res/mipmap-*/ic_launcher.png` 已生成。
 - 网络权限：`INTERNET` 用于检查更新和用户主动配置的 WebDAV；`usesCleartextTraffic` 仅为局域网 `http://` WebDAV，更新清单与安装包只接受 `https://`。旧系统备份到 `Download` 需要存储权限（已按系统版本封顶）。
-- 应用内更新配置：在 `lib/update/app_update_config.dart` 或构建参数 `--dart-define=UPDATE_MANIFEST_URL=...`、`UPDATE_MANIFEST_CNB=...`、`UPDATE_MANIFEST_R2=...`、`UPDATE_MANIFEST_MIRROR=...`、`UPDATE_DOWNLOAD_PAGE=...` 填入自己的 `latest.json` 与下载页地址。清单沿用 zhanchaApp 的 `latest.json` 约定：按 ABI 列出版本 code、大小、sha256 和下载地址，安装包地址只接受 https；下载时校验大小，提供 sha256 时强制校验。
-- **签名注意**：当前 `android/app/build.gradle.kts` 的 release 仍使用 debug 签名。正式发布并启用应用内覆盖升级前，必须改用固定 keystore 签名，否则新包无法覆盖安装旧包。
+- 应用内更新配置：`lib/update/app_update_config.dart` 里写死兜底清单（`LearningMoreLife/lingkeji` 仓库最新 Release 的 `latest.json`）和下载页地址（`https://learningmorelife.github.io/lingkeji/`）；主清单与 CNB/R2 备用清单由 CI 通过构建参数 `--dart-define=UPDATE_MANIFEST_URL=...`、`UPDATE_MANIFEST_CNB=...`、`UPDATE_MANIFEST_R2=...` 注入。清单沿用 zhanchaApp 的 `latest.json` 约定：按 ABI 列出版本 code、大小、sha256 和下载地址，安装包地址只接受 https；下载时校验大小，提供 sha256 时强制校验。
+- **签名与发版**：正式包使用独立 keystore（`D:\02_software_data\lingkeji-signing\upload-keystore.jks`），`android/app/build.gradle.kts` 会读 `android/key.properties` 用正式签名，本机没有该文件时退回 debug 签名；仓库 Actions secrets 已配置，打 tag `v*` 即触发 `.github/workflows/release.yml` 发布。详见 [docs/release.md](docs/release.md)。
 - 构建环境说明：`android/` 使用腾讯云 Gradle 镜像与阿里云 Maven 镜像，并固定 `buildToolsVersion = "35.0.0"` 以复用本机已安装的 Android SDK 组件；在其它网络环境可改回官方源或按本机 SDK 调整。

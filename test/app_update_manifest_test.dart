@@ -88,21 +88,41 @@ void main() {
   });
 
   group('更新地址配置', () {
-    test('没配的源不占位；观音默认地址为空', () {
+    test('配了哪几家就排哪几家，没配的源不占位', () {
       expect(
         buildManifestUrls(
           primary: 'https://s4.example.com/latest.json',
           cnb: '',
           r2: 'https://r2.example.com/latest.json',
-          mirror: '',
+          mirror: 'https://github.com/g/r/releases/latest/download/latest.json',
         ),
         <String>[
           'https://s4.example.com/latest.json',
           'https://r2.example.com/latest.json',
+          'https://github.com/g/r/releases/latest/download/latest.json',
         ],
       );
-      expect(manifestUrls, isEmpty);
-      expect(updateConfigured, isFalse);
+      expect(
+        buildManifestUrls(
+          primary: '',
+          cnb: '',
+          r2: '',
+          mirror: 'https://github.com/g/r/releases/latest/download/latest.json',
+        ),
+        <String>[
+          'https://github.com/g/r/releases/latest/download/latest.json',
+        ],
+      );
+    });
+
+    test('默认兜底到灵课记公开仓库，下载页地址也是灵课记自己的', () {
+      expect(manifestUrls, <String>[kMirrorManifestUrl]);
+      expect(updateConfigured, isTrue);
+      expect(
+        kMirrorManifestUrl,
+        'https://github.com/LearningMoreLife/lingkeji/releases/latest/download/latest.json',
+      );
+      expect(kDownloadPageUrl, 'https://learningmorelife.github.io/lingkeji/');
     });
   });
 
