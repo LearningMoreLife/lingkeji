@@ -729,5 +729,74 @@ void main() {
         '42',
       );
     });
+
+    testWidgets('文殊卦双骰起卦：36 卦、六字双骰匹配并保存', (WidgetTester tester) async {
+      final InMemoryRecordStore store = InMemoryRecordStore();
+      await pumpApp(tester, store: store);
+
+      await tapKey(tester, 'add-record');
+      await tapKey(tester, 'pack-tile-wenshu');
+      expect(find.text('记一卦'), findsOneWidget);
+      expect(find.byKey(const ValueKey<String>('die-father-0')), findsOneWidget);
+      expect(find.byKey(const ValueKey<String>('die-mother-5')), findsOneWidget);
+      expect(find.byKey(const ValueKey<String>('lesson-preview')), findsNothing);
+
+      // 只选佛父骰 → 提示继续选佛母骰
+      await tapKey(tester, 'die-father-0');
+      expect(find.byKey(const ValueKey<String>('lesson-preview')), findsNothing);
+      expect(find.textContaining('还需为佛母骰选一个字'), findsOneWidget);
+
+      // 佛父 ཨ(下) + 佛母 ར(东) → 下东 · 璀璨杲日
+      await tapKey(tester, 'die-mother-1');
+      expect(find.byKey(const ValueKey<String>('lesson-preview')), findsOneWidget);
+      expect(find.text('下东 · 璀璨杲日'), findsWidgets);
+
+      await tapKey(tester, 'save-record');
+      expect(store.records.length, 1);
+      final LessonRecord saved = store.records.single;
+      expect(saved.packId, 'wenshu');
+      expect(saved.lessonId, 2);
+      expect(find.text('下东 · 璀璨杲日'), findsOneWidget);
+    });
+
+    testWidgets('查阅切到文殊卦：双骰反查与 36 卦列表', (WidgetTester tester) async {
+      await pumpApp(tester, store: InMemoryRecordStore());
+      await tapNav(tester, '查阅');
+      await tapKey(tester, 'lookup-pack-wenshu');
+      expect(find.text('全部卦 · 36 卦'), findsOneWidget);
+      expect(find.byKey(const ValueKey<String>('lesson-id-lookup')), findsNothing);
+      expect(find.byType(CoinPatternInput), findsNothing);
+
+      // 全文已导入：搜索正文关键词可命中，详情展示完整分区
+      await tester.enterText(find.byKey(const ValueKey<String>('lesson-search')), '无畏布施');
+      await tester.pumpAndSettle();
+      expect(find.text('搜索结果 · 1 卦'), findsOneWidget);
+      await tapKey(tester, 'lesson-row-1');
+      expect(find.text('总判'), findsOneWidget);
+      expect(find.text('分项占断'), findsOneWidget);
+      expect(find.text('化解与修法'), findsOneWidget);
+      expect(find.text('结语'), findsOneWidget);
+      expect(find.textContaining('此卦为无畏布施卦'), findsOneWidget);
+      expect(find.textContaining('家庭和生命：无有违缘障碍'), findsOneWidget);
+      expect(find.textContaining('待导入'), findsNothing);
+      tester.state<NavigatorState>(find.byType(Navigator).first).pop();
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const ValueKey<String>('lesson-search')), '');
+      await tester.pumpAndSettle();
+
+      // 佛父 དྷིཿ(上) + 佛母 དྷིཿ(上) → 上上 · 胜幢高悬
+      await tapKey(tester, 'lookup-die-father-5');
+      await tapKey(tester, 'lookup-die-mother-5');
+      final Finder match = find.byKey(const ValueKey<String>('dice-match'));
+      expect(match, findsOneWidget);
+      expect(
+        find.descendant(of: match, matching: find.text('上上 · 胜幢高悬')),
+        findsOneWidget,
+      );
+
+      // 再次点按可取消选择
+      await tapKey(tester, 'lookup-die-mother-5');
+      expect(find.byKey(const ValueKey<String>('dice-match')), findsNothing);
+    });
   });
 }

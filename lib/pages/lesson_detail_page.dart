@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
+import '../models/dice_pair.dart';
 import '../models/divination_pack.dart';
 import '../models/lesson.dart';
+import '../models/pack_labels.dart';
 import '../widgets/app_card.dart';
 import '../widgets/coin_pattern_display.dart';
 import '../widgets/lesson_content.dart';
@@ -23,7 +25,13 @@ class LessonDetailPage extends StatelessWidget {
     final ThemeData theme = Theme.of(context);
     final ColorScheme colors = theme.colorScheme;
     return Scaffold(
-      appBar: AppBar(title: Text(lesson.numberLabel)),
+      appBar: AppBar(
+        title: Text(
+          pack.usesDice
+              ? lessonDisplayTitle(pack, lesson)
+              : lesson.numberLabel,
+        ),
+      ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
         child: Column(
@@ -41,7 +49,9 @@ class LessonDetailPage extends StatelessWidget {
                         PackSeal(pack: pack, size: 22),
                         const SizedBox(width: 8),
                         Text(
-                          '${pack.displayName} · ${lesson.numberLabel}',
+                          pack.usesDice
+                              ? '${pack.displayName} · ${diceDirectionLabel(lesson.pattern)}'
+                              : '${pack.displayName} · ${lesson.numberLabel}',
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: colors.onSurfaceVariant,
                             letterSpacing: 0.6,
@@ -65,7 +75,18 @@ class LessonDetailPage extends StatelessWidget {
                     Center(child: LessonGradeChip(grade: lesson.grade)),
                     if (lesson.hasPattern) ...<Widget>[
                       const SizedBox(height: 14),
-                      CoinPatternDisplay.pattern(lesson.pattern, coinSize: 34),
+                      if (pack.usesDice)
+                        Text(
+                          diceMantraLabel(lesson.pattern),
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.titleLarge?.copyWith(
+                            color: pack.accentFor(theme.brightness),
+                            fontWeight: FontWeight.w600,
+                            letterSpacing: 3.0,
+                          ),
+                        )
+                      else
+                        CoinPatternDisplay.pattern(lesson.pattern, coinSize: 34),
                     ],
                   ],
                 ),

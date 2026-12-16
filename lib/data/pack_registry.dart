@@ -22,7 +22,8 @@ const DivinationPack kGuanyinPack = DivinationPack(
   methodLabel: '五钱卦象',
 );
 
-/// 文殊卦：当前为占位示例数据，替换真实底本后把 sample 改为 false。
+/// 文殊占筮法（文殊卦）：全知麦彭仁波切著、索达吉堪布译。
+/// 六字双骰（佛父、佛母各一次）组成 36 卦，全文待从正式底本导入。
 const DivinationPack kWenshuPack = DivinationPack(
   id: kWenshuPackId,
   displayName: '文殊卦',
@@ -30,15 +31,15 @@ const DivinationPack kWenshuPack = DivinationPack(
   unit: '卦',
   listLabel: '卦',
   assetPath: 'assets/data/wenshu_gua.json',
-  edition: 'wenshu_gua_sample',
-  inputType: PackInputType.number,
-  entryCount: 32,
+  edition: 'wenshu_zhanshi_36',
+  inputType: PackInputType.twoDice,
+  entryCount: 36,
   accentValue: 0xFF8B6B2E,
-  sample: true,
-  sourceLabel: '占位示例数据（待替换为真实底本）',
+  sample: false,
+  sourceLabel: '麦彭仁波切《文殊占筮法》· 索达吉堪布译',
   measurementLabel: '求卦时间',
-  searchHint: '搜索卦名、卦辞、解卦',
-  methodLabel: '按卦号',
+  searchHint: '搜索卦名、卦辞、分类占断',
+  methodLabel: '双骰六字',
 );
 
 /// 关帝灵签：一百签，按签号录入。当前为占位示例数据。

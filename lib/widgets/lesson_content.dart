@@ -140,8 +140,11 @@ class LessonGradeChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final Brightness brightness = Theme.of(context).brightness;
     final bool dark = brightness == Brightness.dark;
-    final bool bad = grade.startsWith('下') || grade.contains('凶');
-    final bool good = grade.startsWith('上') || grade.contains('吉');
+    final bool bad = grade.startsWith('下') ||
+        grade.contains('凶') ||
+        grade.contains('不吉') ||
+        grade.contains('不利');
+    final bool good = !bad && (grade.startsWith('上') || grade.contains('吉'));
     final Color fg;
     if (bad) {
       fg = dark ? const Color(0xFFFF9B98) : const Color(0xFFB3413F);

@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../models/coin_pattern.dart';
+import '../models/dice_pair.dart';
 import '../models/divination_pack.dart';
 import '../models/lesson.dart';
+import '../models/pack_labels.dart';
 import 'app_card.dart';
 import 'lesson_content.dart';
 
@@ -41,7 +43,7 @@ class LessonPreviewCard extends StatelessWidget {
             children: <Widget>[
               Expanded(
                 child: Text(
-                  lesson.title,
+                  lessonDisplayTitle(pack, lesson),
                   style: theme.textTheme.titleSmall?.copyWith(
                     fontWeight: FontWeight.w700,
                   ),
@@ -54,7 +56,9 @@ class LessonPreviewCard extends StatelessWidget {
           if (lesson.hasPattern) ...<Widget>[
             const SizedBox(height: 5),
             Text(
-              formatPatternText(lesson.pattern),
+              pack.usesDice
+                  ? diceMantraLabel(lesson.pattern)
+                  : formatPatternText(lesson.pattern),
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: accent,
                 fontWeight: FontWeight.w600,

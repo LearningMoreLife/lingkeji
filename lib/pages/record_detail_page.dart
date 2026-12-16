@@ -3,8 +3,10 @@ import 'package:flutter/material.dart';
 import '../data/event_db.dart';
 import '../data/pack_catalog.dart';
 import '../data/record_db.dart';
+import '../models/dice_pair.dart';
 import '../models/divination_pack.dart';
 import '../models/lesson.dart';
+import '../models/pack_labels.dart';
 import '../models/lesson_record.dart';
 import '../models/record_event.dart';
 import '../models/record_tag.dart';
@@ -184,8 +186,9 @@ class _RecordDetailPageState extends State<RecordDetailPage> {
   ) {
     final ThemeData theme = Theme.of(context);
     final ColorScheme colors = theme.colorScheme;
-    final String numberLabel =
-        lesson?.numberLabel ?? '第${_record.lessonId}${pack.unit}';
+    final String numberLabel = lesson != null
+        ? lessonRefLabel(pack, lesson)
+        : '第${_record.lessonId}${pack.unit}';
     return LingkeCard(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
@@ -223,7 +226,18 @@ class _RecordDetailPageState extends State<RecordDetailPage> {
               Center(child: LessonGradeChip(grade: lesson.grade)),
               if (lesson.hasPattern) ...<Widget>[
                 const SizedBox(height: 14),
-                CoinPatternDisplay.pattern(lesson.pattern, coinSize: 34),
+                if (pack.usesDice)
+                  Text(
+                    diceMantraLabel(lesson.pattern),
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.titleLarge?.copyWith(
+                      color: pack.accentFor(theme.brightness),
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: 3.0,
+                    ),
+                  )
+                else
+                  CoinPatternDisplay.pattern(lesson.pattern, coinSize: 34),
               ],
             ],
           ],

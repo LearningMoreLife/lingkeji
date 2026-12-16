@@ -8,6 +8,7 @@ import '../data/pack_catalog.dart';
 import '../data/pack_registry.dart';
 import '../data/record_db.dart';
 import '../models/coin_pattern.dart';
+import '../models/dice_pair.dart';
 import '../models/divination_pack.dart';
 import '../models/lesson.dart';
 import '../models/lesson_record.dart';
@@ -16,6 +17,7 @@ import '../models/verification_status.dart';
 import '../utils/date_time_format.dart';
 import '../widgets/app_card.dart';
 import '../widgets/coin_pattern_input.dart';
+import '../widgets/dice_pair_input.dart';
 import '../widgets/event_picker.dart';
 import '../widgets/lesson_preview_card.dart';
 import '../widgets/pack_badge.dart';
@@ -63,6 +65,8 @@ class _RecordEditPageState extends State<RecordEditPage> {
   late String _packId;
   _InputMode _mode = _InputMode.pattern;
   List<CoinState> _coins = kUnsetCoins;
+  int? _dieFather;
+  int? _dieMother;
   int? _lessonId;
   String? _lessonError;
   bool _showValidation = false;
@@ -119,6 +123,13 @@ class _RecordEditPageState extends State<RecordEditPage> {
       _coins = lesson != null && lesson.hasPattern
           ? statesForPattern(lesson.pattern)
           : kUnsetCoins;
+      if (_pack.usesDice && lesson != null) {
+        final List<int>? pair = parseDicePairPattern(lesson.pattern);
+        if (pair != null) {
+          _dieFather = pair[0];
+          _dieMother = pair[1];
+        }
+      }
     }
   }
 
@@ -146,6 +157,8 @@ class _RecordEditPageState extends State<RecordEditPage> {
       _mode = _InputMode.pattern;
       _lessonId = null;
       _coins = kUnsetCoins;
+      _dieFather = null;
+      _dieMother = null;
       _lessonIdCtrl.clear();
       _numberCtrl.clear();
       _lessonError = null;
@@ -199,6 +212,25 @@ class _RecordEditPageState extends State<RecordEditPage> {
         _lessonIdCtrl.text = lesson == null ? '' : '${lesson.id}';
       }
       _lessonError = null;
+    });
+  }
+
+  void _onDiceChanged(int? father, int? mother) {
+    setState(() {
+      _showValidation = false;
+      _dieFather = father;
+      _dieMother = mother;
+      _lessonError = null;
+      final String pattern = dicePairPattern(father, mother);
+      if (pattern.isEmpty) {
+        _lessonId = null;
+        return;
+      }
+      final Lesson? lesson = _repo.byPattern(pattern);
+      _lessonId = lesson?.id;
+      if (lesson == null) {
+        _lessonError = '此卦象暂无对应条目';
+      }
     });
   }
 
@@ -313,6 +345,15 @@ class _RecordEditPageState extends State<RecordEditPage> {
         } else {
           message = '请先输入${pack.unit}号或五钱卦象';
         }
+      } else if (pack.usesDice) {
+        final String pattern = dicePairPattern(_dieFather, _dieMother);
+        if (pattern.isEmpty) {
+          message = '请完成佛父、佛母两枚骰子的选择';
+        } else if (_lessonError != null) {
+          message = _lessonError!;
+        } else {
+          message = '请完成双骰起卦输入';
+        }
       } else {
         message = _lessonError != null
             ? '请输入 1–${pack.entryCount} 的${pack.unit}号'
@@ -373,7 +414,9 @@ class _RecordEditPageState extends State<RecordEditPage> {
     final ColorScheme colors = theme.colorScheme;
     final bool active = pack.id == _packId;
     final Color accent = pack.accentFor(theme.brightness);
-    final String subtitle = pack.usesPattern ? '五钱卦象' : '按${pack.unit}号';
+    final String subtitle = pack.usesPattern
+        ? '五钱卦象'
+        : (pack.usesDice ? '双骰六字' : '按${pack.unit}号');
     return Expanded(
       child: Semantics(
         button: true,
@@ -463,6 +506,16 @@ class _RecordEditPageState extends State<RecordEditPage> {
       } else {
         hint = '五钱全部确定后自动匹配${pack.listLabel}。';
       }
+    } else if (pack.usesDice) {
+      if (dicePairPattern(_dieFather, _dieMother).isNotEmpty) {
+        hint = _lessonError ?? '请重新选择佛父、佛母骰。';
+      } else if (_dieFather == null && _dieMother == null) {
+        hint = '为佛父骰与佛母骰各选一个字，组成卦象后自动匹配对应卦。';
+      } else if (_dieFather == null) {
+        hint = '还需为佛父骰选一个字。';
+      } else {
+        hint = '还需为佛母骰选一个字。';
+      }
     } else {
       hint = _lessonError ?? '输入 1–${pack.entryCount} 的${pack.unit}号。';
     }
@@ -538,6 +591,25 @@ class _RecordEditPageState extends State<RecordEditPage> {
                 values: _coins,
                 onChanged: _onCoinsChanged,
               ),
+            _lessonPreview(context),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _diceInputCard(BuildContext context) {
+    return LingkeCard(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            DicePairInput(
+              father: _dieFather,
+              mother: _dieMother,
+              onChanged: _onDiceChanged,
+            ),
             _lessonPreview(context),
           ],
         ),
@@ -694,7 +766,9 @@ class _RecordEditPageState extends State<RecordEditPage> {
                 textBaseline: TextBaseline.alphabetic,
                 children: <Widget>[
                   Text(
-                    pack.usesPattern ? '录入方式' : '${pack.unit}号',
+                    pack.usesPattern
+                        ? '录入方式'
+                        : (pack.usesDice ? '起卦方式' : '${pack.unit}号'),
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: colors.onSurfaceVariant,
                     ),
@@ -704,7 +778,9 @@ class _RecordEditPageState extends State<RecordEditPage> {
                     child: Text(
                       pack.usesPattern
                           ? '${pack.unit}号与卦象会互相带出'
-                          : '1–${pack.entryCount} · ${pack.displayName}',
+                          : (pack.usesDice
+                              ? '佛父、佛母各选一字 · 六字对应六方'
+                              : '1–${pack.entryCount} · ${pack.displayName}'),
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: colors.onSurfaceVariant,
                       ),
@@ -715,6 +791,8 @@ class _RecordEditPageState extends State<RecordEditPage> {
             ),
             if (pack.usesPattern)
               _coinInputCard(context, pack)
+            else if (pack.usesDice)
+              _diceInputCard(context)
             else
               _numberInputCard(context, pack),
             const SizedBox(height: 14),
@@ -799,7 +877,9 @@ class _RecordEditPageState extends State<RecordEditPage> {
             Text(
               pack.usesPattern
                   ? '卦象、卦名、等第和课文会随${pack.unit}号自动关联。'
-                  : '${pack.unit}号对应的名称、等第和正文会自动关联。',
+                  : (pack.usesDice
+                      ? '佛父、佛母两枚骰子的组合会关联对应卦名、等第和卦文。'
+                      : '${pack.unit}号对应的名称、等第和正文会自动关联。'),
               textAlign: TextAlign.center,
               style: theme.textTheme.bodySmall?.copyWith(
                 color: colors.onSurfaceVariant,

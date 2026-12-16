@@ -7,6 +7,9 @@ enum PackInputType {
 
   /// 只按编号录入（签号、卦号）。
   number,
+
+  /// 双骰六字：佛父、佛母各选一个音节，组成 6 × 6 = 36 卦。
+  twoDice,
 }
 
 /// 一个占卜内容包（课种）：观音灵课、文殊卦、关帝灵签……
@@ -77,6 +80,8 @@ class DivinationPack {
   final String methodLabel;
 
   bool get usesPattern => inputType == PackInputType.fiveCoins;
+
+  bool get usesDice => inputType == PackInputType.twoDice;
 
   Color get accent => Color(accentValue);
 

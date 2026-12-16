@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../app_theme.dart';
 import '../models/divination_pack.dart';
 import '../models/lesson.dart';
+import '../models/pack_labels.dart';
 import '../models/lesson_record.dart';
 import '../models/record_tag.dart';
 import '../utils/date_time_format.dart';
@@ -38,7 +39,7 @@ class RecordCard extends StatelessWidget {
     final ThemeData theme = Theme.of(context);
     final ColorScheme colors = theme.colorScheme;
     final String title =
-        lesson?.title ?? '第${record.lessonId}${pack.unit}';
+        lesson != null ? lessonDisplayTitle(pack, lesson!) : '第${record.lessonId}${pack.unit}';
     final String question = record.question.trim();
     final Color statusColor = verificationColor(record.verification);
     final bool hasMeta = eventName != null || record.tags.isNotEmpty;

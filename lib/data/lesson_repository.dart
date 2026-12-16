@@ -148,10 +148,11 @@ class LessonRepository {
     );
   }
 
-  /// 数据完整性校验，按内容包声明的条目数执行：
+  /// 数据完整性校验，按内容包声明的录入方式执行：
   /// - 数量等于 entryCount，编号覆盖 1–entryCount 且不重复
-  /// - 需要卦象的课种：卦象为五位 0/1、互不重复，且覆盖全部组合
-  /// - 其它课种：卦象可省略，若提供仍需合法且不重复
+  /// - 五钱课种：每条都需要五位 0/1 卦象，互不重复并覆盖 32 种组合
+  /// - 双骰课种：每条都需要两位 0–5 编码，互不重复并覆盖 36 种组合
+  /// - 其它课种：卦象可省略
   static void validateLessons(List<Lesson> lessons, DivinationPack pack) {
     final int count = pack.entryCount;
     if (lessons.length != count) {
@@ -183,16 +184,24 @@ class LessonRepository {
       if (unique.length != 32) {
         throw const FormatException('卦象未覆盖全部 32 种五钱结果');
       }
-    } else if (patterns.isNotEmpty) {
+    } else if (pack.usesDice) {
+      if (patterns.length != count) {
+        throw const FormatException('该课种的每一条都需要双骰卦象');
+      }
       final Set<String> unique = patterns.toSet();
-      if (unique.length != patterns.length) {
-        throw const FormatException('卦象必须互不重复');
+      if (unique.length != count) {
+        throw const FormatException('双骰卦象必须互不重复');
       }
       for (final String pattern in unique) {
-        if (!RegExp(r'^[01]{5}$').hasMatch(pattern)) {
-          throw FormatException('卦象 $pattern 不是合法的五位 0/1 编码');
+        if (!RegExp(r'^[0-5]{2}$').hasMatch(pattern)) {
+          throw FormatException('双骰卦象 $pattern 不是合法的两位 0–5 编码');
         }
       }
+      if (unique.length != 36) {
+        throw const FormatException('双骰卦象未覆盖全部 36 种组合');
+      }
+    } else if (patterns.isNotEmpty) {
+      throw const FormatException('该课种不应包含卦象或双骰编码');
     }
   }
 }

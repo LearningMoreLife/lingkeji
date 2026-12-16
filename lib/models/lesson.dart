@@ -147,7 +147,7 @@ class Lesson {
     final Object? id = json['id'];
     final Object? name = json['name'];
     final Object? grade = json['grade'];
-    final Object? pattern = json['pattern'];
+    final Object? rawPattern = json['pattern'];
     final Object? rawSections = json['sections'];
     if (id is! int) {
       throw const FormatException('条目 id 必须是整数');
@@ -158,11 +158,8 @@ class Lesson {
     if (grade is! String || grade.trim().isEmpty) {
       throw FormatException('条目 $id 缺少等第');
     }
-    if (pattern != null &&
-        (pattern is! String ||
-            pattern.length != 5 ||
-            pattern.contains(RegExp(r'[^01]')))) {
-      throw FormatException('条目 $id 的卦象不是五位 0/1 编码');
+    if (rawPattern != null && rawPattern is! String) {
+      throw FormatException('条目 $id 的卦象必须是字符串');
     }
     if (rawSections is! List || rawSections.isEmpty) {
       throw FormatException('条目 $id 缺少 sections 数组');
@@ -178,7 +175,7 @@ class Lesson {
       id: id,
       name: (name as String? ?? '').trim(),
       grade: grade.trim(),
-      pattern: (pattern as String? ?? '').trim(),
+      pattern: (rawPattern as String? ?? '').trim(),
       sections: sections,
     );
   }

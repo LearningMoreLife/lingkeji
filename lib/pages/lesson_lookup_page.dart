@@ -5,10 +5,13 @@ import '../data/lesson_repository.dart';
 import '../data/pack_catalog.dart';
 import '../data/pack_registry.dart';
 import '../models/coin_pattern.dart';
+import '../models/dice_pair.dart';
 import '../models/divination_pack.dart';
 import '../models/lesson.dart';
+import '../models/pack_labels.dart';
 import '../widgets/app_card.dart';
 import '../widgets/coin_pattern_input.dart';
+import '../widgets/dice_pair_input.dart';
 import '../widgets/lesson_content.dart';
 import '../widgets/lesson_preview_card.dart';
 import '../widgets/pack_badge.dart';
@@ -39,6 +42,8 @@ class _LessonLookupPageState extends State<LessonLookupPage> {
   late String _packId;
   List<CoinState> _coins = kUnsetCoins;
   int? _patternLessonId;
+  int? _lookupFather;
+  int? _lookupMother;
   int? _directLessonId;
   String? _directError;
   String _keyword = '';
@@ -86,6 +91,8 @@ class _LessonLookupPageState extends State<LessonLookupPage> {
     _packId = packId;
     _coins = kUnsetCoins;
     _patternLessonId = null;
+    _lookupFather = null;
+    _lookupMother = null;
     _directLessonId = null;
     _directError = null;
     _keyword = '';
@@ -296,13 +303,94 @@ class _LessonLookupPageState extends State<LessonLookupPage> {
     );
   }
 
+  Widget _diceLookupCard(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final ColorScheme colors = theme.colorScheme;
+    final String pattern = dicePairPattern(_lookupFather, _lookupMother);
+    final Lesson? lesson = pattern.isEmpty ? null : _repo.byPattern(pattern);
+    final String hint;
+    if (pattern.isEmpty) {
+      hint = '依次选择佛父骰、佛母骰，自动匹配对应卦。';
+    } else if (lesson == null) {
+      hint = '此卦象暂无对应条目';
+    } else {
+      hint = '';
+    }
+    return LingkeCard(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: Text(
+                    '双骰起卦反查',
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: colors.onSurfaceVariant,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.4,
+                    ),
+                  ),
+                ),
+                Text(
+                  '六字 · 六方 · 三十六卦',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            DicePairInput(
+              father: _lookupFather,
+              mother: _lookupMother,
+              fatherPrefix: 'lookup-die-father',
+              motherPrefix: 'lookup-die-mother',
+              onChanged: (int? father, int? mother) {
+                setState(() {
+                  _lookupFather = father;
+                  _lookupMother = mother;
+                });
+              },
+            ),
+            if (lesson != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: LessonPreviewCard(
+                  key: const ValueKey<String>('dice-match'),
+                  lesson: lesson,
+                  pack: _pack,
+                  onTap: () => _openLesson(lesson),
+                ),
+              )
+            else if (hint.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: Text(
+                  hint,
+                  key: const ValueKey<String>('dice-lookup-hint'),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colors.onSurfaceVariant,
+                    height: 1.5,
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _lessonRowCard(BuildContext context, Lesson lesson) {
     final ThemeData theme = Theme.of(context);
     final ColorScheme colors = theme.colorScheme;
     final DivinationPack pack = _pack;
     final Color accent = pack.accentFor(theme.brightness);
     final String displayName =
-        lesson.name.isNotEmpty ? lesson.name : lesson.numberLabel;
+        lesson.name.isNotEmpty ? lesson.name : lessonRefLabel(pack, lesson);
+    final String tileLabel = lessonTileLabel(pack, lesson);
     final String summary = lesson.summaryLine;
     return LingkeCard(
       key: ValueKey<String>('lesson-row-${lesson.id}'),
@@ -321,11 +409,11 @@ class _LessonLookupPageState extends State<LessonLookupPage> {
               mainAxisAlignment: MainAxisAlignment.center,
               children: <Widget>[
                 Text(
-                  '${lesson.id}',
+                  tileLabel,
                   style: TextStyle(
                     color: accent,
                     fontWeight: FontWeight.w700,
-                    fontSize: 16,
+                    fontSize: pack.usesDice ? 12 : 16,
                     height: 1.1,
                   ),
                 ),
@@ -458,7 +546,11 @@ class _LessonLookupPageState extends State<LessonLookupPage> {
             _patternLookupCard(context),
             const SizedBox(height: 10),
           ],
-          _directLookupCard(context),
+          if (pack.usesDice) ...<Widget>[
+            _diceLookupCard(context),
+            const SizedBox(height: 10),
+          ],
+          if (!pack.usesDice) _directLookupCard(context),
           const SizedBox(height: 16),
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
