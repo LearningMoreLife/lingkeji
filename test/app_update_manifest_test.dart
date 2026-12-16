@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:lingqianji/update/app_update_config.dart';
-import 'package:lingqianji/update/app_update_manifest.dart';
+import 'package:lingkeji/update/app_update_config.dart';
+import 'package:lingkeji/update/app_update_manifest.dart';
 
 Map<String, Object?> _valid() {
   return <String, Object?>{

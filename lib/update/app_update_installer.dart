@@ -10,7 +10,7 @@ class UpdateInstaller {
   UpdateInstaller._();
 
   static const MethodChannel _channel = MethodChannel(
-    'com.zhanbu.lingqianji/update',
+    'com.zhanbu.lingkeji/update',
   );
 
   /// 是否已经允许本应用安装其他应用（Android 8 起按应用单独授权）

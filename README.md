@@ -1,11 +1,11 @@
-# 灵签记
+# 灵课记
 
 独立 Android 应用（Flutter / Dart + SQLite），用于记录与查阅三个占卜课种：《观世音菩萨感应灵课》三十二课、文殊占筮法三十六卦、关帝灵签一百签。
 
-- 应用名：灵签记
-- 工程名：`lingqianji`
-- 包名：`com.zhanbu.lingqianji`
-- 数据库：`guanyin_lingke.db`（SQLite v2：`lesson_record`、`tag`、`record_tag`、`event`、`app_setting`）
+- 应用名：灵课记
+- 工程名：`lingkeji`
+- 包名：`com.zhanbu.lingkeji`
+- 数据库：`lingkeji.db`（SQLite v3：`lesson_record`、`tag`、`record_tag`、`event`、`app_setting`）
 - 内容资料：`assets/data/guanyin_lingke.json`（观音灵课 32 课）、`assets/data/wenshu_gua.json`（文殊卦 36 卦）、`assets/data/guandi_lingqian.json`（关帝灵签 100 签），随安装包提供
 - 无账号、无云同步、无随机抽签、无模拟投币；仅在检查应用更新或用户主动配置 WebDAV 备份时联网
 
@@ -17,11 +17,11 @@
 - **应验状态**：应验（0）/ 待验证（1，默认）/ 不应验（2），编码固定不依赖枚举顺序。
 - **事件与标签**：一条记录可以归属一个事件、挂多个标签。编辑页选择已有或现场新建；列表按事件和标签（并集）筛选，事件项带条数；长按进入多选，批量归属事件、批量加/去标签；设置页「事件管理」支持新建、编辑、归档、删除（删除事件不删记录）。
 - **整份备份与恢复**：设置 → 备份与恢复。
-  - 手动备份：写进 `Download/灵签记备份`，或通过系统分享面板存到其他位置。
+  - 手动备份：写进 `Download/灵课记备份`，或通过系统分享面板存到其他位置。
   - 备份内容：记录、标签、事件、设置（WebDAV 密码、自动备份与更新状态只留在本机，不写入备份）。
-  - 两种恢复：**覆盖恢复**（先在公共目录保存 `lingqianji-before-restore-` 副本，失败落应用内目录，两边都失败需二次确认；SQLite 单事务替换，失败整体回滚）和**只导入记录**（按时间到分钟、课号、所问事项、备注、应验状态判重，按名称复用标签和事件）。
-  - 旧版 `guanyinLingke.backup` v1 与 `guanyinLingke.fullBackup` 备份文件仍可读取并走恢复流程。
-  - **WebDAV 云端备份**：配置自己的 WebDAV（坚果云、Nextcloud 等），支持测试连接、上传、列出、下载、删除；默认目录 `/lingqianji`。
+  - 两种恢复：**覆盖恢复**（先在公共目录保存 `lingkeji-before-restore-` 副本，失败落应用内目录，两边都失败需二次确认；SQLite 单事务替换，失败整体回滚）和**只导入记录**（按时间到分钟、课号、所问事项、备注、应验状态判重，按名称复用标签和事件）。
+  - 旧版 `lingqianji.backup`、`guanyinLingke.backup` v1 与 `lingqianji.fullBackup`、`guanyinLingke.fullBackup` 备份文件仍可读取并走恢复流程。
+  - **WebDAV 云端备份**：配置自己的 WebDAV（坚果云、Nextcloud 等），支持测试连接、上传、列出、下载、删除；默认目录 `/lingkeji`。
   - **自动备份**：每次打开 / 每天 / 每 3 天 / 每周，可分别开启本机与云端；内容没变不重复写；退后台没传完下次启动补传；本机自动备份保留 180 天、最多 300 份，云端保留 30 天、最多 60 份，手动备份不参与自动清理。
 - **应用内更新**：设置页底部版本行可手动检查更新，启动后延迟自动检查；支持清单解析、多源下载、断点续传、大小与 sha256 校验、系统安装和下载完成通知。**更新源地址目前留空占位**：未配置时检查更新会提示「尚未配置更新源」，不会误下载其他应用的包。
 
@@ -61,7 +61,7 @@ lib/
                app_card.dart, lesson_preview_card.dart
   utils/       date_time_format.dart
 assets/data/guanyin_lingke.json, wenshu_gua.json, guandi_lingqian.json
-android/       原生通道：LocalBackupStore.java（Download/灵签记备份）、
+android/       原生通道：LocalBackupStore.java（Download/灵课记备份）、
                MainActivity.kt（更新安装/通知、备份权限回调）、FileProvider 配置
 docs/          lesson_source_notes.md, guandi_source_notes.md, app_icon.png
 tool/          generate_icon_test.dart（生成「课字印」应用图标，Windows 下使用）

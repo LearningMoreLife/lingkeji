@@ -267,7 +267,7 @@ class UpdateService {
     await _cleanStaleFiles(dir, keepCode: update.artifact.code);
 
     final File target = File(
-      '${dir.path}/lingqianji-${update.artifact.code}-${update.abiLabel}.apk',
+      '${dir.path}/lingkeji-${update.artifact.code}-${update.abiLabel}.apk',
     );
 
     // 按清单里的顺序从上往下试，前一个能用就不碰后面的。

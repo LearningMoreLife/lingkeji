@@ -8,7 +8,7 @@ const String kBackupWebDavPasswordKey = 'backup_webdav_password';
 const String kBackupWebDavDirectoryKey = 'backup_webdav_dir';
 
 /// 默认放一个独立目录，不跟用户在 WebDAV 里存的其它东西混在一起。
-const String kBackupWebDavDefaultDirectory = '/lingqianji';
+const String kBackupWebDavDefaultDirectory = '/lingkeji';
 
 const List<String> kBackupSettingKeys = <String>[
   kBackupWebDavUrlKey,

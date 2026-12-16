@@ -2,19 +2,19 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:lingqianji/app.dart';
-import 'package:lingqianji/data/event_db.dart';
-import 'package:lingqianji/data/lesson_repository.dart';
-import 'package:lingqianji/data/pack_catalog.dart';
-import 'package:lingqianji/data/pack_registry.dart';
-import 'package:lingqianji/models/coin_pattern.dart';
-import 'package:lingqianji/models/divination_pack.dart';
-import 'package:lingqianji/models/lesson_record.dart';
-import 'package:lingqianji/models/record_event.dart';
-import 'package:lingqianji/models/record_tag.dart';
-import 'package:lingqianji/models/verification_status.dart';
-import 'package:lingqianji/widgets/coin_pattern_input.dart';
-import 'package:lingqianji/widgets/verification_selector.dart';
+import 'package:lingkeji/app.dart';
+import 'package:lingkeji/data/event_db.dart';
+import 'package:lingkeji/data/lesson_repository.dart';
+import 'package:lingkeji/data/pack_catalog.dart';
+import 'package:lingkeji/data/pack_registry.dart';
+import 'package:lingkeji/models/coin_pattern.dart';
+import 'package:lingkeji/models/divination_pack.dart';
+import 'package:lingkeji/models/lesson_record.dart';
+import 'package:lingkeji/models/record_event.dart';
+import 'package:lingkeji/models/record_tag.dart';
+import 'package:lingkeji/models/verification_status.dart';
+import 'package:lingkeji/widgets/coin_pattern_input.dart';
+import 'package:lingkeji/widgets/verification_selector.dart';
 
 import 'support/fakes.dart';
 

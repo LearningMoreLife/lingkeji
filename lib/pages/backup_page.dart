@@ -287,7 +287,7 @@ class _BackupPageState extends State<BackupPage> {
         '没有存储权限',
         'Android 9 及以下要把备份写进手机，需要存储权限。'
             '请允许后再试；如果系统不再弹出授权，可以到系统设置 → 应用 → '
-            '灵签记 → 权限里手动打开存储权限。',
+            '灵课记 → 权限里手动打开存储权限。',
       );
       return false;
     } catch (e) {
@@ -305,7 +305,7 @@ class _BackupPageState extends State<BackupPage> {
         title: const Text('备份到手机里'),
         scrollable: true,
         content: const Text(
-          '自动备份会写进手机的 Download/灵签记备份 文件夹。\n\n'
+          '自动备份会写进手机的 Download/灵课记备份 文件夹。\n\n'
           '· 只往这个文件夹写，不读取手机上的其它文件\n'
           '· 卸载 App 后，这些备份仍然保留\n'
           '· 可以随时回这里关掉\n\n'
@@ -550,7 +550,7 @@ class _BackupPageState extends State<BackupPage> {
             key: const ValueKey<String>('backup-save-local-tile'),
             leading: const Icon(Icons.save_alt_outlined),
             title: const Text('备份到本机'),
-            subtitle: const Text('写进 Download/灵签记备份，卸载后仍在'),
+            subtitle: const Text('写进 Download/灵课记备份，卸载后仍在'),
             trailing: const Icon(Icons.chevron_right),
             onTap: _actionsEnabled ? _saveToLocalNow : null,
           ),
@@ -599,7 +599,7 @@ class _BackupPageState extends State<BackupPage> {
             key: const ValueKey<String>('backup-restore-local-tile'),
             leading: const Icon(Icons.settings_backup_restore),
             title: const Text('恢复本机备份'),
-            subtitle: const Text('打开 Download/灵签记备份，也可以从其他位置选'),
+            subtitle: const Text('打开 Download/灵课记备份，也可以从其他位置选'),
             trailing: const Icon(Icons.chevron_right),
             onTap: _actionsEnabled ? _openLocalRestore : null,
           ),
@@ -738,7 +738,7 @@ class _BackupPageState extends State<BackupPage> {
           key: const ValueKey<String>('backup-auto-local-switch'),
           secondary: const Icon(Icons.smartphone_outlined),
           title: const Text('自动备份到本机'),
-          subtitle: const Text('写进 Download/灵签记备份，保留 180 天'),
+          subtitle: const Text('写进 Download/灵课记备份，保留 180 天'),
           value: current.localEnabled,
           onChanged: _actionsEnabled ? _toggleAutoLocal : null,
         ),

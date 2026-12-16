@@ -1,4 +1,4 @@
-package com.zhanbu.lingqianji
+package com.zhanbu.lingkeji
 
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -26,7 +26,7 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
         val messenger = flutterEngine.dartExecutor.binaryMessenger
 
-        MethodChannel(messenger, "com.zhanbu.lingqianji/update")
+        MethodChannel(messenger, "com.zhanbu.lingkeji/update")
             .setMethodCallHandler { call, result ->
                 try {
                     when (call.method) {
@@ -57,7 +57,7 @@ class MainActivity : FlutterActivity() {
 
         val backup = LocalBackupStore(this)
         localBackupStore = backup
-        MethodChannel(messenger, "com.zhanbu.lingqianji/local_backup")
+        MethodChannel(messenger, "com.zhanbu.lingkeji/local_backup")
             .setMethodCallHandler(backup)
     }
 

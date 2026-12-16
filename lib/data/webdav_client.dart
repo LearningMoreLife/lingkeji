@@ -183,7 +183,7 @@ class WebDavClient implements WebDavApi {
       );
 
   /// 逐段建目录。WebDAV 的 MKCOL 不会自动补父目录，
-  /// 所以 /lingqianji/backup 要按 /lingqianji/、/lingqianji/backup/ 的顺序来。
+  /// 所以 /lingkeji/backup 要按 /lingkeji/、/lingkeji/backup/ 的顺序来。
   Future<void> _ensureDirectory() async {
     final String directory = normalizeWebDavDirectory(settings.directory);
     // 根目录一定存在，没有可创建的分段

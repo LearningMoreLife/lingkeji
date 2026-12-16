@@ -183,7 +183,7 @@ Future<void> _showPermissionDialog(BuildContext context) async {
     builder: (BuildContext dialogContext) => AlertDialog(
       title: const Text('还需要一步'),
       content: const Text(
-        '安卓要求先在系统设置里允许「灵签记」安装其他应用。\n\n'
+        '安卓要求先在系统设置里允许「灵课记」安装其他应用。\n\n'
         '打开开关后回到这里，再点一次「安装」就好。',
       ),
       actions: <Widget>[

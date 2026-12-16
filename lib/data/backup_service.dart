@@ -8,10 +8,13 @@ import '../models/verification_status.dart';
 import 'lesson_repository.dart';
 import 'record_db.dart';
 
-const String kBackupKind = 'lingqianji.backup';
+const String kBackupKind = 'lingkeji.backup';
 
-/// 旧版（观音灵课时期）导出的备份类型，仅用于兼容读取，不再写出。
-const String kLegacyBackupKind = 'guanyinLingke.backup';
+/// 旧版（灵签记、观音灵课时期）导出的备份类型，仅用于兼容读取，不再写出。
+const List<String> kLegacyBackupKinds = <String>[
+  'lingqianji.backup',
+  'guanyinLingke.backup',
+];
 const int kBackupFormatVersion = 1;
 
 /// 可接受的时间戳范围，与求课时间选择器的范围保持一致，
@@ -50,10 +53,10 @@ class BackupData {
   final String edition;
 }
 
-/// 备份导出文件名：lingqianji-backup-20261215_153000.json
+/// 备份导出文件名：lingkeji-backup-20261215_153000.json
 String backupFileName(DateTime time) {
   String two(int value) => value.toString().padLeft(2, '0');
-  return 'lingqianji-backup-${time.year.toString().padLeft(4, '0')}'
+  return 'lingkeji-backup-${time.year.toString().padLeft(4, '0')}'
       '${two(time.month)}${two(time.day)}_'
       '${two(time.hour)}${two(time.minute)}${two(time.second)}.json';
 }
@@ -128,9 +131,9 @@ class BackupService {
       throw const BackupException('备份文件格式不正确，无法恢复。');
     }
     final Object? kind = decoded['kind'];
-    if (kind != kBackupKind && kind != kLegacyBackupKind) {
+    if (kind != kBackupKind && !kLegacyBackupKinds.contains(kind)) {
       if (kind is String && kind.isNotEmpty) {
-        throw const BackupException('这不是灵签记的备份文件，无法恢复。');
+        throw const BackupException('这不是灵课记的备份文件，无法恢复。');
       }
       throw const BackupException('备份文件格式不正确，无法恢复。');
     }

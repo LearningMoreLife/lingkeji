@@ -436,7 +436,7 @@ class _SettingsPageState extends State<SettingsPage> {
                               ),
                               const SizedBox(height: 2),
                               Text(
-                                '灵签记 · 离线记录工具 · 无账号 · 无随机抽签',
+                                '灵课记 · 离线记录工具 · 无账号 · 无随机抽签',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: theme.textTheme.bodySmall?.copyWith(

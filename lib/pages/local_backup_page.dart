@@ -50,7 +50,7 @@ class _LocalBackupPageState extends State<LocalBackupPage> {
   /// 应用内兜底副本；读不到就当没有，不能因此让整页报错
   List<LocalBackupEntry> privateEntries = const <LocalBackupEntry>[];
 
-  String folder = 'Download/灵签记备份';
+  String folder = 'Download/灵课记备份';
   String? error;
   bool loading = false;
   bool opening = false;
@@ -709,7 +709,7 @@ class _LocalBackupPageState extends State<LocalBackupPage> {
 
   /// 找回旧备份的入口：系统把文件归属给上一次安装，列表就看不到它们。
   /// 这里把「为什么」和「怎么做」一次说清：用户要在系统选择器里选到
-  /// Download/灵签记备份，再点「使用此文件夹」，少一步都拿不到授权。
+  /// Download/灵课记备份，再点「使用此文件夹」，少一步都拿不到授权。
   Widget _grantFolderTile(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final ColorScheme colors = theme.colorScheme;

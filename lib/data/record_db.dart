@@ -41,7 +41,7 @@ abstract class RecordStore {
   Future<void> replaceAll(List<LessonRecord> records);
 }
 
-/// 本应用的 SQLite 数据库：`guanyin_lingke.db`。
+/// 本应用的 SQLite 数据库：`lingkeji.db`。
 ///
 /// v1 只有 `lesson_record`；v2 增加标签、事件、设置表与记录的事件归属列；
 /// v3 增加 `pack_id`（内容包），并放宽编号上限以容纳 100 签等课种。
@@ -61,7 +61,7 @@ class RecordDb implements RecordStore {
     );
   }
 
-  static const String dbName = 'guanyin_lingke.db';
+  static const String dbName = 'lingkeji.db';
   static const int dbVersion = 3;
   static const String tableName = 'lesson_record';
 

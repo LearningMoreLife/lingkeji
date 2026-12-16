@@ -2,16 +2,17 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:lingqianji/data/app_settings_db.dart';
-import 'package:lingqianji/data/backup_service.dart' as legacy;
-import 'package:lingqianji/data/event_db.dart';
-import 'package:lingqianji/data/full_backup_service.dart';
-import 'package:lingqianji/data/record_db.dart';
-import 'package:lingqianji/data/tag_db.dart';
-import 'package:lingqianji/models/lesson_record.dart';
-import 'package:lingqianji/models/record_event.dart';
-import 'package:lingqianji/models/record_tag.dart';
-import 'package:lingqianji/models/verification_status.dart';
+import 'package:lingkeji/data/app_settings_db.dart';
+import 'package:lingkeji/data/backup_labels.dart';
+import 'package:lingkeji/data/backup_service.dart' as legacy;
+import 'package:lingkeji/data/event_db.dart';
+import 'package:lingkeji/data/full_backup_service.dart';
+import 'package:lingkeji/data/record_db.dart';
+import 'package:lingkeji/data/tag_db.dart';
+import 'package:lingkeji/models/lesson_record.dart';
+import 'package:lingkeji/models/record_event.dart';
+import 'package:lingkeji/models/record_tag.dart';
+import 'package:lingkeji/models/verification_status.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -249,7 +250,7 @@ void main() {
     expect(backup.summary.events, 1);
     final Map<String, dynamic> json =
         jsonDecode(backup.toJson()) as Map<String, dynamic>;
-    expect(json['kind'], 'lingqianji.fullBackup');
+    expect(json['kind'], 'lingkeji.fullBackup');
     expect(json['formatVersion'], 1);
     expect(json['appVersion'], '1.0.0');
     final Map<String, dynamic> tables = json['tables'] as Map<String, dynamic>;
@@ -392,7 +393,7 @@ void main() {
     expect(added.eventId, localEvent.id);
   });
 
-  test('旧版 guanyinLingke.backup 文件仍可解析为整份备份', () {
+  test('旧版 lingqianji.backup 与 guanyinLingke.backup 文件仍可解析为整份备份', () {
     final List<LessonRecord> records = <LessonRecord>[
       makeRecord(id: 7, question: '旧备份'),
     ];
@@ -400,31 +401,74 @@ void main() {
       records,
       exportedAt: DateTime(2026, 12, 15, 15, 30),
     );
-    const String oldKind = '"kind": "guanyinLingke.backup"';
-    final String oldText = text.replaceFirst(
-      '"kind": "lingqianji.backup"',
-      oldKind,
+    for (final String kind in <String>[
+      'lingqianji.backup',
+      'guanyinLingke.backup',
+    ]) {
+      final String oldText = text.replaceFirst(
+        '"kind": "lingkeji.backup"',
+        '"kind": "$kind"',
+      );
+      expect(oldText, isNot(text));
+      final FullBackupData data = parseBackupText(oldText);
+      expect(data.summary.records, 1);
+      expect(data.summary.tags, 0);
+      expect(data.tableRows(RecordDb.tableName).single['question'], '旧备份');
+    }
+  });
+
+  test('旧版 lingqianji.fullBackup 与 guanyinLingke.fullBackup 整份备份仍可解析', () {
+    final FullBackupData origin = FullBackupData(
+      tables: <String, List<Map<String, Object?>>>{
+        RecordDb.tableName: <Map<String, Object?>>[],
+      },
+      exportedAt: DateTime(2026, 12, 15, 15, 30),
+      appVersion: '1.0.0',
     );
-    expect(oldText, isNot(text));
-    final FullBackupData data = parseBackupText(oldText);
-    expect(data.summary.records, 1);
-    expect(data.summary.tags, 0);
-    expect(data.tableRows(RecordDb.tableName).single['question'], '旧备份');
+    final String text = origin.toJson();
+    for (final String kind in <String>[
+      'lingqianji.fullBackup',
+      'guanyinLingke.fullBackup',
+    ]) {
+      final String oldText = text.replaceFirst(
+        '"kind":"lingkeji.fullBackup"',
+        '"kind":"$kind"',
+      );
+      expect(oldText, isNot(text));
+      final FullBackupData data = parseBackupText(oldText);
+      expect(data.summary.records, 0);
+      expect(data.exportedAt, DateTime(2026, 12, 15, 15, 30));
+    }
   });
 
   test('备份文件名前缀和类型识别', () {
     expect(
       backupFileName(DateTime(2026, 12, 15, 15, 30, 0)),
-      'lingqianji-backup-20261215_153000.json',
+      'lingkeji-backup-20261215_153000.json',
     );
     expect(
       autoBackupFileName(DateTime(2026, 12, 15, 15, 30, 0)),
-      'lingqianji-auto-20261215_153000.json',
+      'lingkeji-auto-20261215_153000.json',
     );
     expect(
-      backupFileTimeFromName('lingqianji-before-restore-20261215_153000.json'),
+      backupFileTimeFromName('lingkeji-before-restore-20261215_153000.json'),
       DateTime(2026, 12, 15, 15, 30, 0),
     );
-    expect(backupFileTimeFromName('lingqianji-backup-bad.json'), isNull);
+    expect(backupFileTimeFromName('lingkeji-backup-bad.json'), isNull);
+    for (final String oldName in <String>[
+      'lingqianji-backup-20261215_153000.json',
+      'lingqianji-auto-20261215_153000.json',
+      'lingqianji-before-restore-20261215_153000.json',
+      'guanyin-backup-20261215_153000.json',
+    ]) {
+      expect(backupFileTimeFromName(oldName), DateTime(2026, 12, 15, 15, 30, 0));
+    }
+    expect(backupKindLabel('lingkeji-auto-20261215_153000.json'), '自动');
+    expect(backupKindLabel('lingqianji-auto-20261215_153000.json'), '自动');
+    expect(
+      backupKindLabel('lingqianji-before-restore-20261215_153000.json'),
+      '恢复前副本',
+    );
+    expect(backupKindLabel('lingkeji-backup-20261215_153000.json'), '手动');
   });
 }

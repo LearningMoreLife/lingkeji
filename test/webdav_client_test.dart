@@ -3,8 +3,8 @@ import 'dart:io';
 import 'dart:typed_data' show BytesBuilder;
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:lingqianji/data/backup_settings.dart';
-import 'package:lingqianji/data/webdav_client.dart';
+import 'package:lingkeji/data/backup_settings.dart';
+import 'package:lingkeji/data/webdav_client.dart';
 
 /// 服务端收到的一个请求，用令牌断言「发给谁、发了什么」
 class _RecordedRequest {

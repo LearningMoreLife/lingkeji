@@ -1,10 +1,10 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:lingqianji/data/backup_service.dart';
-import 'package:lingqianji/data/record_db.dart';
-import 'package:lingqianji/models/lesson_record.dart';
-import 'package:lingqianji/models/verification_status.dart';
+import 'package:lingkeji/data/backup_service.dart';
+import 'package:lingkeji/data/record_db.dart';
+import 'package:lingkeji/models/lesson_record.dart';
+import 'package:lingkeji/models/verification_status.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 void main() {
@@ -39,7 +39,7 @@ void main() {
 
   test('导出结构包含固定标识、版本、课本次版本与全部记录字段', () {
     final Map<String, dynamic> json = decodedBackup(<LessonRecord>[record()]);
-    expect(json['kind'], 'lingqianji.backup');
+    expect(json['kind'], 'lingkeji.backup');
     expect(json['formatVersion'], 1);
     expect(json['edition'], 'guanyin_lingke_32');
     expect(json['exportedAt'], isA<String>());
@@ -71,7 +71,7 @@ void main() {
   test('导出文件名按时间生成', () {
     expect(
       backupFileName(DateTime(2026, 12, 15, 15, 30, 0)),
-      'lingqianji-backup-20261215_153000.json',
+      'lingkeji-backup-20261215_153000.json',
     );
   });
 
@@ -94,17 +94,22 @@ void main() {
     expect(parsed.records[1].id, 2);
   });
 
-  test('旧版 guanyinLingke.backup 标识的备份仍可解析', () {
+  test('旧版 lingqianji.backup 与 guanyinLingke.backup 标识的备份仍可解析', () {
     final String text = BackupService().buildJson(
       const <LessonRecord>[],
       exportedAt: DateTime(2026, 12, 15),
     );
-    final String oldText = text.replaceFirst(
-      '"kind": "lingqianji.backup"',
-      '"kind": "guanyinLingke.backup"',
-    );
-    expect(oldText, isNot(text));
-    expect(BackupService().parseJson(oldText).records, isEmpty);
+    for (final String kind in <String>[
+      'lingqianji.backup',
+      'guanyinLingke.backup',
+    ]) {
+      final String oldText = text.replaceFirst(
+        '"kind": "lingkeji.backup"',
+        '"kind": "$kind"',
+      );
+      expect(oldText, isNot(text));
+      expect(BackupService().parseJson(oldText).records, isEmpty);
+    }
   });
 
   test('空备份可以导出与解析', () {
@@ -128,7 +133,7 @@ void main() {
         isA<BackupException>().having(
           (BackupException e) => e.message,
           'message',
-          contains('不是灵签记'),
+          contains('不是灵课记'),
         ),
       ),
     );

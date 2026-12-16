@@ -13,10 +13,13 @@ import 'backup_service.dart' as legacy;
 import 'record_db.dart';
 
 /// 备份文件的类型标记，恢复时先认这个，免得把旧格式或别的 App 的 JSON 当备份。
-const String kFullBackupKind = 'lingqianji.fullBackup';
+const String kFullBackupKind = 'lingkeji.fullBackup';
 
-/// 旧版（观音灵课时期）整份备份类型，仅用于兼容读取。
-const String kLegacyFullBackupKind = 'guanyinLingke.fullBackup';
+/// 旧版（灵签记、观音灵课时期）整份备份类型，仅用于兼容读取。
+const List<String> kLegacyFullBackupKinds = <String>[
+  'lingqianji.fullBackup',
+  'guanyinLingke.fullBackup',
+];
 
 /// 当前快照格式版本。字段名和表结构变了才需要加，读到更大的版本拒绝恢复。
 const int kFullBackupFormatVersion = 1;
@@ -54,9 +57,9 @@ const List<String> _restoreInsertOrder = <String>[
   kRecordTagTable,
 ];
 
-const String kManualBackupFilePrefix = 'lingqianji-backup-';
-const String kAutoBackupFilePrefix = 'lingqianji-auto-';
-const String kRecoveryCopyFilePrefix = 'lingqianji-before-restore-';
+const String kManualBackupFilePrefix = 'lingkeji-backup-';
+const String kAutoBackupFilePrefix = 'lingkeji-auto-';
+const String kRecoveryCopyFilePrefix = 'lingkeji-before-restore-';
 
 String backupFileName(DateTime time) =>
     '$kManualBackupFilePrefix${_backupFileStamp(time)}.json';
@@ -72,7 +75,8 @@ String _backupFileStamp(DateTime time) {
 
 DateTime? backupFileTimeFromName(String name) {
   final RegExpMatch? match = RegExp(
-    r'^(?:lingqianji-backup-|lingqianji-auto-|lingqianji-before-restore-|'
+    r'^(?:lingkeji-backup-|lingkeji-auto-|lingkeji-before-restore-|'
+    r'lingqianji-backup-|lingqianji-auto-|lingqianji-before-restore-|'
     r'guanyin-backup-|guanyin-auto-|guanyin-before-restore-)'
     r'(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})(\d{2})\.json$',
   ).firstMatch(name);
@@ -101,7 +105,7 @@ FullBackupData parseBackupText(String content) {
   }
   if (decoded is Map &&
       (decoded['kind'] == legacy.kBackupKind ||
-          decoded['kind'] == legacy.kLegacyBackupKind)) {
+          legacy.kLegacyBackupKinds.contains(decoded['kind']))) {
     try {
       return FullBackupData.fromLegacy(
         legacy.BackupService().parseJson(content),
@@ -265,7 +269,7 @@ class FullBackupData {
     };
 
     if (root['kind'] != kFullBackupKind &&
-        root['kind'] != kLegacyFullBackupKind) {
+        !kLegacyFullBackupKinds.contains(root['kind'])) {
       throw const FullBackupException('这份文件不是本 App 的完整备份。');
     }
 
@@ -322,7 +326,8 @@ class FullBackupData {
     );
   }
 
-  /// 旧版 `guanyinLingke.backup` v1 只有记录，转换成完整快照后走同一套恢复流程。
+  /// 旧版 v1 记录备份（`lingqianji.backup`、`guanyinLingke.backup`）只有记录，
+  /// 转换成完整快照后走同一套恢复流程。
   static FullBackupData fromLegacy(legacy.BackupData data) {
     final List<Map<String, Object?>> records = <Map<String, Object?>>[];
     for (final LessonRecord record in data.records) {

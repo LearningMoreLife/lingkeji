@@ -1,4 +1,4 @@
-package com.zhanbu.lingqianji;
+package com.zhanbu.lingkeji;
 
 import android.app.Activity;
 import android.content.ContentResolver;
@@ -34,7 +34,7 @@ import io.flutter.plugin.common.MethodCall;
 import io.flutter.plugin.common.MethodChannel;
 
 /**
- * 备份文件写到用户看得见的 Download/灵签记备份。
+ * 备份文件写到用户看得见的 Download/灵课记备份。
  *
  * 为什么不写 App 私有目录：备份的价值一半在「手机出事后还能拿出来」，
  * 私有目录卸载即消失，用户也没法用文件管理器拷到电脑。
@@ -52,8 +52,8 @@ import io.flutter.plugin.common.MethodChannel;
  * 这个类，只有用到时才加载它，类校验就不会在 24–28 上软失败。
  */
 final class LocalBackupStore implements MethodChannel.MethodCallHandler {
-    private static final String CHANNEL = "com.zhanbu.lingqianji/local_backup";
-    private static final String FOLDER = "灵签记备份";
+    private static final String CHANNEL = "com.zhanbu.lingkeji/local_backup";
+    private static final String FOLDER = "灵课记备份";
     private static final String MIME_TYPE = "application/json";
     private static final int REQUEST_STORAGE = 20253;
     private static final int REQUEST_FOLDER = 20254;
@@ -286,7 +286,7 @@ final class LocalBackupStore implements MethodChannel.MethodCallHandler {
                 Saf.write(activity, dir, name, bytes);
                 return;
             }
-            // 授权的位置里建不出「灵签记备份」（有的文件管理器只给读，或者用户
+            // 授权的位置里建不出「灵课记备份」（有的文件管理器只给读，或者用户
             // 选的是系统下载集合的根）：照旧写进 MediaStore，下一次列表从
             // SAF 里仍然能看到这份文件
         }
@@ -408,7 +408,7 @@ final class LocalBackupStore implements MethodChannel.MethodCallHandler {
         return "Download/" + FOLDER;
     }
 
-    /** 授权过的目录里真正的「灵签记备份」：用户可能选的是 Download 或它本身 */
+    /** 授权过的目录里真正的「灵课记备份」：用户可能选的是 Download 或它本身 */
     private Uri workingDir() throws LocalBackupException {
         Uri cached = cachedWorkingDir;
         if (cached != null) return cached;
@@ -451,7 +451,7 @@ final class LocalBackupStore implements MethodChannel.MethodCallHandler {
     }
 
     /**
-     * 用户授权过的目录：进去找「灵签记备份」，没有就建一个。
+     * 用户授权过的目录：进去找「灵课记备份」，没有就建一个。
      *
      * 用 SAF 的目录授权读文件，绕开 MediaStore 的归属限制：文件是谁写的
      * 都能读、能删，这正是「清除数据 / 重装后还能找回旧备份」要的。
@@ -484,7 +484,7 @@ final class LocalBackupStore implements MethodChannel.MethodCallHandler {
             if (created != null) return created;
             found = findChildDir(resolver, tree, treeId);
             if (found != null) return found;
-            throw new LocalBackupException("无法在授权的位置创建「灵签记备份」文件夹。");
+            throw new LocalBackupException("无法在授权的位置创建「灵课记备份」文件夹。");
         }
 
         private static Uri findChildDir(
@@ -524,7 +524,7 @@ final class LocalBackupStore implements MethodChannel.MethodCallHandler {
             return null;
         }
 
-        /** 给用户看的目录位置：外部存储的文档 id 形如 primary:Download/灵签记备份 */
+        /** 给用户看的目录位置：外部存储的文档 id 形如 primary:Download/灵课记备份 */
         private static String label(Context context, Uri dir) {
             try {
                 String docId = DocumentsContract.getDocumentId(dir);

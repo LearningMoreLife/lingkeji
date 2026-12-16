@@ -12,10 +12,22 @@ String formatBackupSize(int? bytes) {
   return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
 }
 
+/// 兼容旧版（灵签记、观音灵课时期）留下的备份文件名
+const List<String> _autoBackupPrefixes = <String>[
+  kAutoBackupFilePrefix,
+  'lingqianji-auto-',
+  'guanyin-auto-',
+];
+const List<String> _recoveryCopyPrefixes = <String>[
+  kRecoveryCopyFilePrefix,
+  'lingqianji-before-restore-',
+  'guanyin-before-restore-',
+];
+
 /// 这份文件是谁写的：自动备份、恢复前副本，还是用户自己存的
 String backupKindLabel(String name) {
-  if (name.startsWith(kAutoBackupFilePrefix)) return '自动';
-  if (name.startsWith(kRecoveryCopyFilePrefix)) return '恢复前副本';
+  if (_autoBackupPrefixes.any(name.startsWith)) return '自动';
+  if (_recoveryCopyPrefixes.any(name.startsWith)) return '恢复前副本';
   return '手动';
 }
 

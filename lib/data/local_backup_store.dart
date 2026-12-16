@@ -10,7 +10,7 @@ class LocalBackupException implements Exception {
   String toString() => message;
 }
 
-/// Download/灵签记备份 里的一个备份文件
+/// Download/灵课记备份 里的一个备份文件
 class LocalBackupEntry {
   const LocalBackupEntry({
     required this.id,
@@ -43,7 +43,7 @@ abstract class LocalBackupApi {
   /// 读出一个备份文件的原始字节
   Future<List<int>> read(LocalBackupEntry entry);
 
-  /// 给用户看的目录位置，例如 `Download/灵签记备份`
+  /// 给用户看的目录位置，例如 `Download/灵课记备份`
   Future<String> folderLabel();
 
   /// 是否已经拿到备份文件夹的读取授权。
@@ -63,10 +63,10 @@ abstract class LocalBackupApi {
   Future<bool> requestStoragePermission();
 }
 
-/// 通过原生通道读写 Download/灵签记备份
+/// 通过原生通道读写 Download/灵课记备份
 class LocalBackupStore implements LocalBackupApi {
   const LocalBackupStore({
-    this.channel = const MethodChannel('com.zhanbu.lingqianji/local_backup'),
+    this.channel = const MethodChannel('com.zhanbu.lingkeji/local_backup'),
   });
 
   final MethodChannel channel;
@@ -144,10 +144,10 @@ class LocalBackupStore implements LocalBackupApi {
   Future<String> folderLabel() async {
     try {
       final String? label = await channel.invokeMethod<String>('folderLabel');
-      return (label == null || label.isEmpty) ? 'Download/灵签记备份' : label;
+      return (label == null || label.isEmpty) ? 'Download/灵课记备份' : label;
     } on PlatformException {
       // 位置只是给用户看的说明，读不到也别把整页弄成错误
-      return 'Download/灵签记备份';
+      return 'Download/灵课记备份';
     }
   }
 

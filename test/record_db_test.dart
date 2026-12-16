@@ -1,11 +1,11 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:lingqianji/data/event_db.dart';
-import 'package:lingqianji/data/record_db.dart';
-import 'package:lingqianji/data/tag_storage.dart';
-import 'package:lingqianji/models/lesson_record.dart';
-import 'package:lingqianji/models/verification_status.dart';
+import 'package:lingkeji/data/event_db.dart';
+import 'package:lingkeji/data/record_db.dart';
+import 'package:lingkeji/data/tag_storage.dart';
+import 'package:lingkeji/models/lesson_record.dart';
+import 'package:lingkeji/models/verification_status.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 void main() {
@@ -148,7 +148,7 @@ void main() {
 
   test('v2 → v3 迁移：旧记录归入观音灵课，编号上限放宽', () async {
     final Directory dir = await Directory.systemTemp.createTemp('lingke_db_');
-    final String path = '${dir.path}/guanyin_lingke.db';
+    final String path = '${dir.path}/${RecordDb.dbName}';
     addTearDown(() async {
       await databaseFactoryFfi.deleteDatabase(path);
       await dir.delete(recursive: true);

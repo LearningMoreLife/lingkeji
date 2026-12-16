@@ -2,10 +2,10 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:lingqianji/data/backup_settings.dart';
-import 'package:lingqianji/data/full_backup_service.dart';
-import 'package:lingqianji/data/local_backup_store.dart';
-import 'package:lingqianji/pages/backup_page.dart';
+import 'package:lingkeji/data/backup_settings.dart';
+import 'package:lingkeji/data/full_backup_service.dart';
+import 'package:lingkeji/data/local_backup_store.dart';
+import 'package:lingkeji/pages/backup_page.dart';
 
 class _FakeBackup implements FullBackupApi {
   int collectCalls = 0;
@@ -83,7 +83,7 @@ class _FakeLocal implements LocalBackupApi {
   Future<void> delete(LocalBackupEntry entry) async {}
 
   @override
-  Future<String> folderLabel() async => 'Download/灵签记备份';
+  Future<String> folderLabel() async => 'Download/灵课记备份';
 
   @override
   Future<bool> hasFolderAccess() async => false;
@@ -130,7 +130,7 @@ void main() {
     expect(fake.collectCalls, 0);
   });
 
-  testWidgets('分享备份生成带日期的 lingqianji-backup 全量快照', (WidgetTester tester) async {
+  testWidgets('分享备份生成带日期的 lingkeji-backup 全量快照', (WidgetTester tester) async {
     tester.view.physicalSize = const Size(1200, 3600);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -157,12 +157,12 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(fake.collectCalls, 1);
-    expect(fileName, startsWith('lingqianji-backup-'));
+    expect(fileName, startsWith('lingkeji-backup-'));
     expect(fileName, endsWith('.json'));
     expect(content, contains(kFullBackupKind));
   });
 
-  testWidgets('备份到本机写入 lingqianji-backup 文件并提示文件名', (
+  testWidgets('备份到本机写入 lingkeji-backup 文件并提示文件名', (
     WidgetTester tester,
   ) async {
     tester.view.physicalSize = const Size(1200, 3600);
@@ -187,7 +187,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(local.writes, hasLength(1));
-    expect(local.writes.single, startsWith('lingqianji-backup-'));
-    expect(find.textContaining('已备份到本机：lingqianji-backup-'), findsOneWidget);
+    expect(local.writes.single, startsWith('lingkeji-backup-'));
+    expect(find.textContaining('已备份到本机：lingkeji-backup-'), findsOneWidget);
   });
 }

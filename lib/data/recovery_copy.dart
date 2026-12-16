@@ -6,7 +6,7 @@ import 'package:path_provider/path_provider.dart';
 import 'full_backup_service.dart';
 import 'local_backup_store.dart';
 
-/// 恢复前副本的文件名：`lingqianji-before-restore-20261208_143215.json`
+/// 恢复前副本的文件名：`lingkeji-before-restore-20261208_143215.json`
 String recoveryCopyFileName(DateTime time) {
   String two(int value) => value.toString().padLeft(2, '0');
   return '$kRecoveryCopyFilePrefix${time.year}${two(time.month)}'
@@ -16,7 +16,7 @@ String recoveryCopyFileName(DateTime time) {
 
 /// 这份副本最后落在哪里。
 enum RecoveryCopyPlace {
-  /// 手机的 Download/灵签记备份，用户看得见、能拷走，卸载后仍在
+  /// 手机的 Download/灵课记备份，用户看得见、能拷走，卸载后仍在
   download,
 
   /// App 私有目录：只在公共目录写不进去时兜底，卸载或清除数据后消失

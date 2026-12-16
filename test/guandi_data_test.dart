@@ -1,9 +1,9 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:lingqianji/data/lesson_repository.dart';
-import 'package:lingqianji/data/pack_registry.dart';
-import 'package:lingqianji/models/lesson.dart';
+import 'package:lingkeji/data/lesson_repository.dart';
+import 'package:lingkeji/data/pack_registry.dart';
+import 'package:lingkeji/models/lesson.dart';
 
 void main() {
   late LessonRepository repository;

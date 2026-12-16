@@ -1,10 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:lingqianji/data/auto_backup.dart';
-import 'package:lingqianji/data/backup_settings.dart';
-import 'package:lingqianji/data/full_backup_service.dart';
-import 'package:lingqianji/data/local_backup_store.dart';
-import 'package:lingqianji/data/record_db.dart';
-import 'package:lingqianji/data/webdav_client.dart';
+import 'package:lingkeji/data/auto_backup.dart';
+import 'package:lingkeji/data/backup_settings.dart';
+import 'package:lingkeji/data/full_backup_service.dart';
+import 'package:lingkeji/data/local_backup_store.dart';
+import 'package:lingkeji/data/record_db.dart';
+import 'package:lingkeji/data/webdav_client.dart';
 
 class _MemoryStore implements AutoBackupStore {
   _MemoryStore({
@@ -104,7 +104,7 @@ class _FakeLocal implements LocalBackupApi {
   }
 
   @override
-  Future<String> folderLabel() async => 'Download/灵签记备份';
+  Future<String> folderLabel() async => 'Download/灵课记备份';
 
   @override
   Future<bool> hasFolderAccess() async => false;
@@ -165,7 +165,7 @@ Map<String, List<Map<String, Object?>>> _tables(int records) =>
 const BackupSettings _webdav = BackupSettings(
   serverUrl: 'https://dav.example.com/dav/',
   username: 'guanyin',
-  directory: '/lingqianji',
+  directory: '/lingkeji',
 );
 
 void main() {
@@ -188,7 +188,7 @@ void main() {
     expect(local.writes, isEmpty);
   });
 
-  test('每天档没到点不备份，到点写一份 lingqianji-auto 文件', () async {
+  test('每天档没到点不备份，到点写一份 lingkeji-auto 文件', () async {
     final _MemoryStore store = _MemoryStore(
       settings: const AutoBackupSettings(localEnabled: true),
       status: AutoBackupStatus(lastCheckedAt: DateTime(2026, 12, 8, 8)),
@@ -211,7 +211,7 @@ void main() {
       AutoBackupTrigger.pause,
     );
     expect(result.ran, isTrue);
-    expect(local.writes, <String>['lingqianji-auto-20261208_142530.json']);
+    expect(local.writes, <String>['lingkeji-auto-20261208_142530.json']);
     expect(store.status.lastOkLocalAt, DateTime(2026, 12, 8, 9));
     expect(store.status.lastHash, isNotEmpty);
   });

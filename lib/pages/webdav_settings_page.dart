@@ -474,7 +474,7 @@ class _WebDavSettingsPageState extends State<WebDavSettingsPage> {
                   onChanged: _onFieldChanged,
                   decoration: const InputDecoration(
                     labelText: '备份目录',
-                    hintText: '/lingqianji',
+                    hintText: '/lingkeji',
                     border: OutlineInputBorder(),
                   ),
                 ),
