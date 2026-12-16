@@ -551,6 +551,43 @@ void main() {
       expect(find.text('已选 2 条'), findsNothing);
     });
 
+    testWidgets('长按进入多选，批量删除所选记录', (WidgetTester tester) async {
+      final InMemoryRecordStore store = InMemoryRecordStore(<LessonRecord>[
+        sampleRecord(id: 1, question: '甲'),
+        sampleRecord(
+          id: 2,
+          question: '乙',
+          divinedAt: DateTime(2026, 12, 14),
+        ),
+        sampleRecord(
+          id: 3,
+          question: '丙',
+          divinedAt: DateTime(2026, 12, 13),
+        ),
+      ]);
+      await pumpApp(tester, store: store);
+
+      await tester.longPress(find.byKey(const ValueKey<String>('record-1')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey<String>('record-2')));
+      await tester.pumpAndSettle();
+      expect(find.text('已选 2 条'), findsOneWidget);
+
+      // 取消确认时不删除任何记录
+      await tapKey(tester, 'batch-delete');
+      expect(find.text('删除所选的 2 条记录？'), findsOneWidget);
+      await tester.tap(find.text('取消'));
+      await tester.pumpAndSettle();
+      expect(store.records.length, 3);
+
+      await tapKey(tester, 'batch-delete');
+      await tapKey(tester, 'batch-delete-confirm');
+      expect(store.records.map((LessonRecord r) => r.id), <int>[3]);
+      expect(find.text('已删除 2 条记录'), findsOneWidget);
+      expect(find.text('已选 2 条'), findsNothing);
+      expect(find.byKey(const ValueKey<String>('record-3')), findsOneWidget);
+    });
+
     testWidgets('详情页展示记录所属事件和标签', (WidgetTester tester) async {
       final InMemoryRecordStore store = InMemoryRecordStore(<LessonRecord>[
         sampleRecord(

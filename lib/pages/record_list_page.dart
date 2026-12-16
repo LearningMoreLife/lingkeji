@@ -19,7 +19,7 @@ import 'event_list_page.dart';
 import 'record_detail_page.dart';
 import 'record_edit_page.dart';
 
-/// 我的记录：按时间倒序的列表、课种筛选、搜索、事件/标签筛选、新增、多选批量归属。
+/// 我的记录：按时间倒序的列表、课种筛选、搜索、事件/标签筛选、新增、多选批量归属与删除。
 class RecordListPage extends StatefulWidget {
   const RecordListPage({
     super.key,
@@ -381,6 +381,52 @@ class _RecordListPageState extends State<RecordListPage> {
     }
   }
 
+  Future<void> _deleteSelected() async {
+    if (_busy) return;
+    final List<int> ids = _selectedIds.toList();
+    if (ids.isEmpty) return;
+    final Color errorColor = Theme.of(context).colorScheme.error;
+    final bool? confirmed = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext dialogContext) => AlertDialog(
+        title: Text(ids.length == 1 ? '删除所选记录？' : '删除所选的 ${ids.length} 条记录？'),
+        content: const Text('删除后无法恢复。'),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('取消'),
+          ),
+          TextButton(
+            key: const ValueKey<String>('batch-delete-confirm'),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            style: TextButton.styleFrom(foregroundColor: errorColor),
+            child: const Text('删除'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      final int removed = await _store.deleteByIds(ids);
+      if (!mounted) return;
+      _exitSelect();
+      await _load(showLoading: false);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('已删除 $removed 条记录')),
+      );
+    } catch (e) {
+      debugPrint('批量删除记录失败：$e');
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('删除失败，请稍后再试')),
+      );
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _assignTags() async {
     if (_busy) return;
     final List<int> ids = _selectedIds.toList();
@@ -724,6 +770,17 @@ class _RecordListPageState extends State<RecordListPage> {
                   onPressed: _busy ? null : _assignTags,
                   icon: const Icon(Icons.label_outline, size: 19),
                   label: const Text('标签'),
+                ),
+              ),
+              Expanded(
+                child: TextButton.icon(
+                  key: const ValueKey<String>('batch-delete'),
+                  onPressed: _busy ? null : _deleteSelected,
+                  style: TextButton.styleFrom(
+                    foregroundColor: theme.colorScheme.error,
+                  ),
+                  icon: const Icon(Icons.delete_outline, size: 19),
+                  label: const Text('删除'),
                 ),
               ),
             ],
