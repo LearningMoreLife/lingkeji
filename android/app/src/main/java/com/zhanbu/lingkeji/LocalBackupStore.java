@@ -447,7 +447,7 @@ final class LocalBackupStore implements MethodChannel.MethodCallHandler {
 
     /** 只认备份文件，别把用户放进同目录的 json 也一起列出来 */
     private static boolean isBackupFile(String name) {
-        return name.startsWith("guanyin-") && name.endsWith(".json");
+        return name.startsWith("lingkeji-") && name.endsWith(".json");
     }
 
     /**
