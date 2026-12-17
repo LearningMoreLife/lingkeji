@@ -328,6 +328,79 @@ void main() {
       );
       expect(idField.controller!.text, isEmpty);
     });
+
+    testWidgets('添加记录填了内容后按返回：先确认，取消留下、确认才放弃退出', (
+      WidgetTester tester,
+    ) async {
+      final InMemoryRecordStore store = InMemoryRecordStore();
+      await pumpApp(tester, store: store);
+      await tapKey(tester, 'add-record');
+
+      final Finder question =
+          find.byKey(const ValueKey<String>('question-input'));
+      await tester.ensureVisible(question);
+      await tester.pumpAndSettle();
+      await tester.enterText(question, '写了一半');
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+      expect(find.text('放弃未保存的内容？'), findsOneWidget);
+      expect(find.text('这条记录还没有保存，退出后会丢失。'), findsOneWidget);
+
+      // 继续编辑：留在页面，已填内容还在
+      await tapKey(tester, 'keep-editing');
+      expect(find.text('记一课'), findsWidgets);
+      expect(find.text('写了一半'), findsOneWidget);
+      expect(store.records, isEmpty);
+
+      // 再按返回并确认退出：不保存
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+      await tapKey(tester, 'confirm-exit-edit');
+      expect(find.text('我的记录'), findsWidgets);
+      expect(find.text('还没有记录'), findsOneWidget);
+      expect(store.records, isEmpty);
+    });
+
+    testWidgets('添加记录什么都没填时，点返回直接退出不弹确认', (
+      WidgetTester tester,
+    ) async {
+      final InMemoryRecordStore store = InMemoryRecordStore();
+      await pumpApp(tester, store: store);
+      await tapKey(tester, 'add-record');
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+      expect(find.text('放弃未保存的内容？'), findsNothing);
+      expect(find.text('我的记录'), findsWidgets);
+      expect(store.records, isEmpty);
+    });
+
+    testWidgets('编辑记录改了内容后按返回也会确认，确认退出不保存修改', (
+      WidgetTester tester,
+    ) async {
+      final InMemoryRecordStore store = InMemoryRecordStore(<LessonRecord>[
+        sampleRecord(id: 1, note: '原备注'),
+      ]);
+      await pumpApp(tester, store: store);
+      await tapKey(tester, 'record-1');
+      await tapKey(tester, 'edit-record');
+
+      final Finder note = find.byKey(const ValueKey<String>('note-input'));
+      await tester.ensureVisible(note);
+      await tester.pumpAndSettle();
+      await tester.enterText(note, '改了一半');
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+      expect(find.text('放弃未保存的内容？'), findsOneWidget);
+      expect(find.text('修改还没有保存，退出后会丢失。'), findsOneWidget);
+
+      await tapKey(tester, 'confirm-exit-edit');
+      expect(find.text('记录详情'), findsOneWidget);
+      expect(store.records.single.note, '原备注');
+    });
   });
 
   group('记录详情与应验状态', () {

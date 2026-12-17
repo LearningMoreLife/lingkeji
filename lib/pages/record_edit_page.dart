@@ -75,6 +75,22 @@ class _RecordEditPageState extends State<RecordEditPage> {
   int? _eventId;
   List<RecordTag> _tags = <RecordTag>[];
   bool _saving = false;
+  bool _saved = false;
+
+  // 进入页面时的初始值快照，用来判断返回时有没有填了一半的未保存内容
+  late final String _initialPackIdValue;
+  late final int? _initialLessonId;
+  late final List<CoinState> _initialCoins;
+  late final int? _initialDieFather;
+  late final int? _initialDieMother;
+  late final String _initialQuestion;
+  late final String _initialNote;
+  late final String _initialLessonIdText;
+  late final String _initialNumberText;
+  late final DateTime _initialDivinedAt;
+  late final VerificationStatus _initialVerification;
+  late final int? _initialEventId;
+  late final List<RecordTag> _initialTags;
 
   bool get _isEditing => widget.initial != null;
 
@@ -131,6 +147,78 @@ class _RecordEditPageState extends State<RecordEditPage> {
         }
       }
     }
+    _initialPackIdValue = _packId;
+    _initialLessonId = _lessonId;
+    _initialCoins = List<CoinState>.unmodifiable(_coins);
+    _initialDieFather = _dieFather;
+    _initialDieMother = _dieMother;
+    _initialQuestion = _questionCtrl.text;
+    _initialNote = _noteCtrl.text;
+    _initialLessonIdText = _lessonIdCtrl.text;
+    _initialNumberText = _numberCtrl.text;
+    _initialDivinedAt = _divinedAt;
+    _initialVerification = _verification;
+    _initialEventId = _eventId;
+    _initialTags = List<RecordTag>.unmodifiable(_tags);
+  }
+
+  bool get _hasUnsavedChanges {
+    if (_saved) return false;
+    return _packId != _initialPackIdValue ||
+        _lessonId != _initialLessonId ||
+        !_sameCoins(_coins, _initialCoins) ||
+        _dieFather != _initialDieFather ||
+        _dieMother != _initialDieMother ||
+        _questionCtrl.text != _initialQuestion ||
+        _noteCtrl.text != _initialNote ||
+        _lessonIdCtrl.text != _initialLessonIdText ||
+        _numberCtrl.text != _initialNumberText ||
+        _divinedAt != _initialDivinedAt ||
+        _verification != _initialVerification ||
+        _eventId != _initialEventId ||
+        !_sameTagIds(_tags, _initialTags);
+  }
+
+  bool _sameCoins(List<CoinState> a, List<CoinState> b) {
+    if (a.length != b.length) return false;
+    for (int i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
+
+  bool _sameTagIds(List<RecordTag> a, List<RecordTag> b) {
+    if (a.length != b.length) return false;
+    final Set<int> ids = a.map((RecordTag tag) => tag.id).toSet();
+    return b.every((RecordTag tag) => ids.contains(tag.id));
+  }
+
+  Future<bool> _confirmExit() async {
+    final bool? leave = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext dialogContext) => AlertDialog(
+        title: const Text('放弃未保存的内容？'),
+        content: Text(
+          _isEditing ? '修改还没有保存，退出后会丢失。' : '这条记录还没有保存，退出后会丢失。',
+        ),
+        actions: <Widget>[
+          TextButton(
+            key: const ValueKey<String>('keep-editing'),
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('继续编辑'),
+          ),
+          TextButton(
+            key: const ValueKey<String>('confirm-exit-edit'),
+            onPressed: () => Navigator.pop(dialogContext, true),
+            style: TextButton.styleFrom(
+              foregroundColor: Theme.of(dialogContext).colorScheme.error,
+            ),
+            child: const Text('退出'),
+          ),
+        ],
+      ),
+    );
+    return leave == true;
   }
 
   @override
@@ -400,6 +488,7 @@ class _RecordEditPageState extends State<RecordEditPage> {
         if (updated == 0) throw StateError('record not found');
       }
       if (!mounted) return;
+      _saved = true;
       Navigator.of(context).pop(true);
     } catch (e) {
       debugPrint('保存记录失败：$e');
@@ -708,7 +797,23 @@ class _RecordEditPageState extends State<RecordEditPage> {
     final ColorScheme colors = theme.colorScheme;
     final DivinationPack pack = _pack;
     final List<DivinationPack> packs = _visiblePacks;
-    return Scaffold(
+    return PopScope(
+      // 文本输入不会触发页面重建，canPop 不能用 build 时的快照算；
+      // 统一拦下后在 onPopInvokedWithResult 里按当前内容判断。
+      canPop: false,
+      onPopInvokedWithResult: (bool didPop, Object? result) async {
+        if (didPop) return;
+        // 保存中不让退出，避免写到一半页面被关掉
+        if (_saving) return;
+        if (!_hasUnsavedChanges) {
+          Navigator.of(context).pop();
+          return;
+        }
+        final bool leave = await _confirmExit();
+        if (!leave || !context.mounted) return;
+        Navigator.of(context).pop();
+      },
+      child: Scaffold(
       appBar: AppBar(
         title: Text(_isEditing ? '编辑记录' : '记一${pack.unit}'),
         actions: <Widget>[
@@ -803,7 +908,7 @@ class _RecordEditPageState extends State<RecordEditPage> {
                 TextField(
                   key: const ValueKey<String>('question-input'),
                   controller: _questionCtrl,
-                  maxLines: 2,
+                  maxLines: 10,
                   minLines: 1,
                   decoration: lingkeFieldDecoration(
                     context,
@@ -888,6 +993,7 @@ class _RecordEditPageState extends State<RecordEditPage> {
           ],
         ),
       ),
+    ),
     );
   }
 }
