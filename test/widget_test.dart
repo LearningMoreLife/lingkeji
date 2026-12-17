@@ -5,15 +5,18 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lingkeji/app.dart';
 import 'package:lingkeji/data/data_revision.dart';
+import 'package:lingkeji/data/display_settings.dart';
 import 'package:lingkeji/data/event_db.dart';
 import 'package:lingkeji/data/pack_catalog.dart';
 import 'package:lingkeji/data/pack_registry.dart';
+import 'package:lingkeji/data/record_sort.dart';
 import 'package:lingkeji/models/coin_pattern.dart';
 import 'package:lingkeji/models/lesson_record.dart';
 import 'package:lingkeji/models/record_event.dart';
 import 'package:lingkeji/models/record_tag.dart';
 import 'package:lingkeji/models/verification_status.dart';
 import 'package:lingkeji/widgets/coin_pattern_input.dart';
+import 'package:lingkeji/widgets/record_card.dart';
 import 'package:lingkeji/widgets/settings_widgets.dart';
 import 'package:lingkeji/widgets/verification_selector.dart';
 
@@ -34,6 +37,7 @@ void main() {
     FakeBackupFileIo? fileIo,
     FakePackSettings? packSettings,
     FakeEditionSettings? editionSettings,
+    FakeDisplaySettings? displaySettings,
     PackCatalog? catalogOverride,
     DateTime Function()? clock,
   }) async {
@@ -51,6 +55,7 @@ void main() {
         clock: clock,
         packSettings: packSettings ?? FakePackSettings(),
         editionSettings: editionSettings ?? FakeEditionSettings(),
+        displaySettings: displaySettings ?? FakeDisplaySettings(),
       ),
     );
     await tester.pumpAndSettle();
@@ -1326,8 +1331,15 @@ void main() {
 
       expect(find.text('分享所选记录'), findsOneWidget);
       expect(find.text('共 2 条'), findsOneWidget);
+      // 列表头部的排序按钮此时也显示「时间倒序」，这里只确认面板里两组选项都在
       expect(find.text('时间正序'), findsOneWidget);
-      expect(find.text('时间倒序'), findsOneWidget);
+      expect(find.text('时间倒序'), findsWidgets);
+      expect(find.byKey(const ValueKey<String>('record-selection-csv')),
+          findsOneWidget);
+      expect(find.byKey(const ValueKey<String>('record-selection-text')),
+          findsOneWidget);
+      expect(find.byKey(const ValueKey<String>('record-selection-copy')),
+          findsOneWidget);
       expect(find.text('分享为图片'), findsOneWidget);
       expect(find.text('保存图片到相册'), findsOneWidget);
       expect(
@@ -1351,6 +1363,294 @@ void main() {
       expect(tester.widget<FilterChip>(eventChip).selected, isFalse);
       expect(tester.widget<FilterChip>(tagChip).selected, isFalse);
       expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('列表排序与年月筛选', () {
+    testWidgets('排序菜单可切换名称/时间正序/时间倒序并记住选择', (
+      WidgetTester tester,
+    ) async {
+      final InMemoryRecordStore store = InMemoryRecordStore(<LessonRecord>[
+        sampleRecord(id: 1, lessonId: 1, question: '甲', divinedAt: DateTime(2026, 12, 1)),
+        sampleRecord(id: 2, lessonId: 2, question: '乙', divinedAt: DateTime(2026, 12, 3)),
+        sampleRecord(id: 3, lessonId: 3, question: '丙', divinedAt: DateTime(2026, 12, 2)),
+      ]);
+      final FakeDisplaySettings display = FakeDisplaySettings();
+      await pumpApp(tester, store: store, displaySettings: display);
+
+      List<String> order() => tester
+          .widgetList<RecordCard>(find.byType(RecordCard))
+          .map((RecordCard card) => card.record.question)
+          .toList();
+
+      // 默认时间倒序：12-03、12-02、12-01
+      expect(order(), <String>['乙', '丙', '甲']);
+      expect(find.text('时间倒序'), findsOneWidget);
+
+      await tapKey(tester, 'record-sort-menu');
+      await tester.tap(find.byKey(const ValueKey<String>('sort-option-time_asc')));
+      await tester.pumpAndSettle();
+      expect(order(), <String>['甲', '丙', '乙']);
+      expect(display.sort, RecordListSort.timeAscending);
+      expect(find.text('时间正序'), findsOneWidget);
+
+      await tapKey(tester, 'record-sort-menu');
+      await tester.tap(find.byKey(const ValueKey<String>('sort-option-name')));
+      await tester.pumpAndSettle();
+      // 从革卦（第 2 课）< 升进卦（第 1 课）< 曲直卦（第 3 课）
+      expect(order(), <String>['乙', '甲', '丙']);
+      expect(display.sort, RecordListSort.name);
+      expect(find.text('名称排序'), findsOneWidget);
+    });
+
+    testWidgets('启动时读取保存的排序，保存失败时回退并提示', (
+      WidgetTester tester,
+    ) async {
+      final InMemoryRecordStore store = InMemoryRecordStore(<LessonRecord>[
+        sampleRecord(id: 1, lessonId: 1, question: '甲', divinedAt: DateTime(2026, 12, 1)),
+        sampleRecord(id: 2, lessonId: 2, question: '乙', divinedAt: DateTime(2026, 12, 3)),
+      ]);
+      final FakeDisplaySettings display =
+          FakeDisplaySettings(sort: RecordListSort.name);
+      await pumpApp(tester, store: store, displaySettings: display);
+      List<String> order() => tester
+          .widgetList<RecordCard>(find.byType(RecordCard))
+          .map((RecordCard card) => card.record.question)
+          .toList();
+      expect(order(), <String>['乙', '甲']);
+
+      display.failSave = true;
+      await tapKey(tester, 'record-sort-menu');
+      await tester.tap(find.byKey(const ValueKey<String>('sort-option-time_asc')));
+      await tester.pumpAndSettle();
+      expect(find.text(kSettingsSaveFailedText), findsOneWidget);
+      expect(order(), <String>['乙', '甲']);
+      expect(find.text('名称排序'), findsOneWidget);
+    });
+
+    testWidgets('按年月筛选、与搜索叠加、清空筛选恢复全部', (
+      WidgetTester tester,
+    ) async {
+      final InMemoryRecordStore store = InMemoryRecordStore(<LessonRecord>[
+        sampleRecord(id: 1, question: '十月的事', divinedAt: DateTime(2026, 10, 1)),
+        sampleRecord(id: 2, question: '十二月的事', divinedAt: DateTime(2026, 12, 1)),
+        sampleRecord(id: 3, question: '去年十二月', divinedAt: DateTime(2025, 12, 1)),
+      ]);
+      await pumpApp(tester, store: store);
+      expect(find.byKey(const ValueKey<String>('record-1')), findsOneWidget);
+      expect(find.byKey(const ValueKey<String>('record-3')), findsOneWidget);
+
+      await tapKey(tester, 'month-filter');
+      expect(find.text('2026 年 12 月'), findsOneWidget);
+      expect(find.text('2025 年 12 月'), findsOneWidget);
+      await tester.tap(find.text('2026 年 12 月'));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const ValueKey<String>('record-2')), findsOneWidget);
+      expect(find.byKey(const ValueKey<String>('record-1')), findsNothing);
+      expect(find.byKey(const ValueKey<String>('record-3')), findsNothing);
+      expect(find.text('2026-12'), findsOneWidget);
+      expect(find.text('共 1 条 · 待验证 1'), findsOneWidget);
+
+      // 月份和搜索叠加：搜不中时显示「没有找到匹配的记录」并保留清空筛选入口
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('record-search')),
+        '十月',
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('没有找到匹配的记录'), findsOneWidget);
+
+      await tapKey(tester, 'clear-filters');
+      // 清空筛选只清月份/事件/标签，搜索词还在
+      expect(find.byKey(const ValueKey<String>('record-1')), findsOneWidget);
+      expect(find.byKey(const ValueKey<String>('record-3')), findsNothing);
+      expect(find.text('全部月份'), findsOneWidget);
+      expect(find.text('共 1 条 · 待验证 1'), findsOneWidget);
+
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('record-search')),
+        '',
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey<String>('record-3')), findsOneWidget);
+      expect(find.text('共 3 条 · 待验证 3'), findsOneWidget);
+    });
+
+    testWidgets('列表问题显示行数：默认 2 行，设置里可改成全部并立即生效', (
+      WidgetTester tester,
+    ) async {
+      const String longQuestion =
+          '这是一段很长很长的所问事项，需要在列表卡片里按设置截断显示，详情页才完整展示全部内容。';
+      final InMemoryRecordStore store = InMemoryRecordStore(<LessonRecord>[
+        sampleRecord(id: 1, question: longQuestion),
+      ]);
+      final FakeDisplaySettings display =
+          FakeDisplaySettings(questionMaxLines: 2);
+      await pumpApp(tester, store: store, displaySettings: display);
+
+      Text questionText() => tester.widget<Text>(find.text(longQuestion));
+      expect(tester.widget<RecordCard>(find.byType(RecordCard)).questionMaxLines, 2);
+      expect(questionText().maxLines, 2);
+
+      await tapNav(tester, '我的');
+      expect(find.byKey(const ValueKey<String>('appearance-settings-entry')),
+          findsOneWidget);
+      expect(find.text('跟随系统 · 字号固定 · 问题 2 行'), findsOneWidget);
+      await tapKey(tester, 'appearance-settings-entry');
+      expect(find.text('外观与显示'), findsOneWidget);
+
+      await tapKey(tester, 'question-lines-0');
+      expect(display.questionMaxLines, 0);
+
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+      expect(find.text('跟随系统 · 字号固定 · 问题全部显示'), findsOneWidget);
+
+      await tapNav(tester, '记录');
+      expect(tester.widget<RecordCard>(find.byType(RecordCard)).questionMaxLines, 0);
+      expect(questionText().maxLines, isNull);
+    });
+  });
+
+  group('外观与显示', () {
+    testWidgets('切换主题立即生效并保存，保存失败回退并提示', (
+      WidgetTester tester,
+    ) async {
+      final FakeDisplaySettings display = FakeDisplaySettings();
+      await pumpApp(
+        tester,
+        store: InMemoryRecordStore(),
+        displaySettings: display,
+      );
+      await tapNav(tester, '我的');
+      await tapKey(tester, 'appearance-settings-entry');
+
+      MaterialApp app() => tester.widget<MaterialApp>(find.byType(MaterialApp));
+      expect(app().themeMode, ThemeMode.system);
+
+      await tester.tap(find.text('暗黑'));
+      await tester.pumpAndSettle();
+      expect(app().themeMode, ThemeMode.dark);
+      expect(display.themeMode, ThemeMode.dark);
+
+      display.failSave = true;
+      await tester.tap(find.text('明亮'));
+      await tester.pumpAndSettle();
+      expect(find.text(kSettingsSaveFailedText), findsOneWidget);
+      expect(app().themeMode, ThemeMode.dark);
+      expect(display.themeMode, ThemeMode.dark);
+    });
+
+    testWidgets('跟随系统字体大小默认关闭，打开后写入设置', (
+      WidgetTester tester,
+    ) async {
+      final FakeDisplaySettings display = FakeDisplaySettings();
+      await pumpApp(
+        tester,
+        store: InMemoryRecordStore(),
+        displaySettings: display,
+      );
+      await tapNav(tester, '我的');
+      await tapKey(tester, 'appearance-settings-entry');
+      expect(kFollowSystemTextScale.value, isFalse);
+
+      await tapKey(tester, 'follow-system-text-scale');
+      expect(display.followSystemTextScale, isTrue);
+      expect(kFollowSystemTextScale.value, isTrue);
+      final SwitchListTile tile = tester.widget<SwitchListTile>(
+        find.descendant(
+          of: find.byKey(const ValueKey<String>('follow-system-text-scale')),
+          matching: find.byType(SwitchListTile),
+        ),
+      );
+      expect(tile.value, isTrue);
+    });
+  });
+
+  group('记录导出面板与详情选中', () {
+    testWidgets('详情页正文包在 SelectionArea 中，问题与备注都可选中', (
+      WidgetTester tester,
+    ) async {
+      final InMemoryRecordStore store = InMemoryRecordStore(<LessonRecord>[
+        sampleRecord(id: 1, question: '甲问题', note: '甲备注'),
+      ]);
+      await pumpApp(tester, store: store);
+      await tapKey(tester, 'record-1');
+
+      final Finder area = find.byType(SelectionArea);
+      expect(area, findsOneWidget);
+      expect(
+        find.descendant(of: area, matching: find.text('甲问题')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: area, matching: find.text('甲备注')),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('右上角导出面板：可选内容和顺序，复制到剪贴板写入文字版', (
+      WidgetTester tester,
+    ) async {
+      final InMemoryRecordStore store = InMemoryRecordStore(<LessonRecord>[
+        sampleRecord(
+          id: 1,
+          question: '甲问题',
+          note: '甲备注',
+          tags: const <RecordTag>[RecordTag(id: 1, name: '工作')],
+        ),
+      ]);
+      String? copied;
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (MethodCall call) async {
+          if (call.method == 'Clipboard.setData') {
+            copied = (call.arguments as Map<Object?, Object?>)['text'] as String?;
+          }
+          return null;
+        },
+      );
+      addTearDown(() {
+        tester.binding.defaultBinaryMessenger
+            .setMockMethodCallHandler(SystemChannels.platform, null);
+      });
+
+      await pumpApp(tester, store: store);
+      await tapKey(tester, 'record-actions-menu');
+      await tester.tap(find.text('导出记录'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('共 1 条'), findsOneWidget);
+      expect(find.byKey(const ValueKey<String>('record-export-csv')), findsOneWidget);
+      expect(find.byKey(const ValueKey<String>('record-export-text')), findsOneWidget);
+      expect(find.byKey(const ValueKey<String>('record-export-copy')), findsOneWidget);
+      // 整页导出默认带上备注（有备注时）
+      final FilterChip noteChip = tester.widget<FilterChip>(
+        find.byKey(const ValueKey<String>('record-export-show-note')),
+      );
+      expect(noteChip.selected, isTrue);
+
+      await tapKey(tester, 'record-export-copy');
+      expect(copied, isNotNull);
+      expect(copied, contains('所问事项：甲问题'));
+      expect(copied, contains('备注：甲备注'));
+      expect(copied, contains('标签：工作'));
+      expect(find.text('已复制 1 条记录'), findsOneWidget);
+    });
+
+    testWidgets('导入面板提供选择 CSV 与下载模板入口', (
+      WidgetTester tester,
+    ) async {
+      await pumpApp(tester, store: InMemoryRecordStore());
+      await tapKey(tester, 'record-actions-menu');
+      await tester.tap(find.text('导入记录'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey<String>('import-pick-csv')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey<String>('import-download-template')),
+        findsOneWidget,
+      );
+      expect(find.text('下载填写模板'), findsOneWidget);
     });
   });
 }

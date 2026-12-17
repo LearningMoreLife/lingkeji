@@ -24,6 +24,7 @@ class RecordCard extends StatelessWidget {
     this.eventName,
     this.onLongPress,
     this.selected = false,
+    this.questionMaxLines = 2,
   });
 
   final LessonRecord record;
@@ -33,6 +34,9 @@ class RecordCard extends StatelessWidget {
   final String? eventName;
   final VoidCallback? onLongPress;
   final bool selected;
+
+  /// 列表里问题最多显示几行；0 表示「全部」不截断。
+  final int questionMaxLines;
 
   @override
   Widget build(BuildContext context) {
@@ -82,7 +86,7 @@ class RecordCard extends StatelessWidget {
                 const SizedBox(height: 5),
                 Text(
                   question.isEmpty ? '（未填写所问事项）' : question,
-                  maxLines: 2,
+                  maxLines: questionMaxLines == 0 ? null : questionMaxLines,
                   overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.bodyMedium?.copyWith(
                     color: question.isEmpty

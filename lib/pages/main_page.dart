@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../data/backup_service.dart';
 import '../data/data_revision.dart';
+import '../data/display_settings.dart';
 import '../data/event_db.dart';
 import '../data/pack_catalog.dart';
 import '../data/pack_registry.dart';
@@ -28,6 +29,7 @@ class MainPage extends StatefulWidget {
     this.fileIo,
     this.clock,
     this.packSettings,
+    this.displaySettings,
     required this.onSelectGuanyinEdition,
   });
 
@@ -38,6 +40,7 @@ class MainPage extends StatefulWidget {
   final BackupFileIo? fileIo;
   final DateTime Function()? clock;
   final PackSettingsSource? packSettings;
+  final DisplaySettingsSource? displaySettings;
   final Future<bool> Function(String editionId) onSelectGuanyinEdition;
 
   @override
@@ -137,6 +140,7 @@ class _MainPageState extends State<MainPage> with WidgetsBindingObserver {
             tagSource: widget.tagSource,
             eventSource: widget.eventSource,
             clock: widget.clock,
+            displaySettings: widget.displaySettings,
           ),
           LessonLookupPage(
             catalog: widget.catalog,
@@ -151,6 +155,7 @@ class _MainPageState extends State<MainPage> with WidgetsBindingObserver {
             tagSource: widget.tagSource,
             eventSource: widget.eventSource,
             clock: widget.clock,
+            displaySettings: widget.displaySettings,
           ),
         ],
       ),

@@ -1,9 +1,12 @@
+import 'package:flutter/material.dart' show ThemeMode;
 import 'package:lingkeji/data/backup_service.dart';
+import 'package:lingkeji/data/display_settings.dart';
 import 'package:lingkeji/data/edition_settings.dart';
 import 'package:lingkeji/data/event_db.dart';
 import 'package:lingkeji/data/pack_settings.dart';
 import 'package:lingkeji/data/pack_registry.dart';
 import 'package:lingkeji/data/record_db.dart';
+import 'package:lingkeji/data/record_sort.dart';
 import 'package:lingkeji/models/lesson_record.dart';
 import 'package:lingkeji/models/record_event.dart';
 import 'package:lingkeji/models/record_tag.dart';
@@ -335,6 +338,81 @@ class FakeEditionSettings implements EditionSettingsSource {
     saveCalls++;
     if (failSave) throw StateError('save failed');
     this.editionId = normalizeGuanyinEditionId(editionId);
+  }
+}
+
+/// 内存显示设置：主题、字号、列表排序与问题行数。
+class FakeDisplaySettings implements DisplaySettingsSource {
+  FakeDisplaySettings({
+    this.themeMode = ThemeMode.system,
+    this.followSystemTextScale = false,
+    this.questionMaxLines = kDefaultRecordListQuestionMaxLines,
+    this.sort = RecordListSort.timeDescending,
+  });
+
+  ThemeMode themeMode;
+  bool followSystemTextScale;
+  int questionMaxLines;
+  RecordListSort sort;
+  bool failLoad = false;
+  bool failSave = false;
+  int saveCalls = 0;
+
+  void _checkLoad() {
+    if (failLoad) throw StateError('load failed');
+  }
+
+  void _checkSave() {
+    saveCalls++;
+    if (failSave) throw StateError('save failed');
+  }
+
+  @override
+  Future<ThemeMode> loadThemeMode() async {
+    _checkLoad();
+    return themeMode;
+  }
+
+  @override
+  Future<void> saveThemeMode(ThemeMode mode) async {
+    _checkSave();
+    themeMode = mode;
+  }
+
+  @override
+  Future<bool> loadFollowSystemTextScale() async {
+    _checkLoad();
+    return followSystemTextScale;
+  }
+
+  @override
+  Future<void> saveFollowSystemTextScale(bool value) async {
+    _checkSave();
+    followSystemTextScale = value;
+  }
+
+  @override
+  Future<int> loadRecordListQuestionMaxLines() async {
+    _checkLoad();
+    return questionMaxLines;
+  }
+
+  @override
+  Future<void> saveRecordListQuestionMaxLines(int value) async {
+    _checkSave();
+    questionMaxLines = value;
+  }
+
+  @override
+  Future<RecordListSort> loadRecordListSort() async {
+    _checkLoad();
+    return sort;
+  }
+
+  @override
+  Future<void> saveRecordListSort(RecordListSort sort) async {
+    _checkSave();
+    this.sort = sort;
   }
 }
 

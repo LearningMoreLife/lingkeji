@@ -3,9 +3,11 @@ import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
 import '../models/lesson_record.dart';
+import '../models/record_event.dart';
 import '../models/record_tag.dart';
 import '../models/verification_status.dart';
 import 'event_db.dart';
+import 'record_import.dart';
 import 'tag_storage.dart';
 
 /// 记录读写能力。抽象出来是为了在测试中替换内存实现，运行时唯一实现是 [RecordDb]。
@@ -395,9 +397,80 @@ FROM $legacy
     });
   }
 
+  /// 名称解析、新建目录、记录及标签关联一起提交，失败不留下半份导入。
+  Future<ImportSaveResult> importRecords(ImportParseResult parsed) async {
+    final Database db = await _db;
+    return db.transaction((Transaction txn) =>
+        RecordImporter.save(parsed, _DbImportTarget(txn)));
+  }
+
+  static Future<void> _insertAll(
+    DatabaseExecutor txn,
+    List<LessonRecord> records,
+  ) async {
+    if (records.every((LessonRecord record) => record.tags.isEmpty)) {
+      // 无标签时仍走批处理，避免大文件导入逐条跨插件调用
+      final Batch batch = txn.batch();
+      for (final LessonRecord record in records) {
+        batch.insert(tableName, record.toDbMap());
+      }
+      await batch.commit(noResult: true);
+      return;
+    }
+    for (final LessonRecord record in records) {
+      final int id = await txn.insert(tableName, record.toDbMap());
+      await replaceRecordTags(txn, id, record.tags);
+    }
+  }
+
   /// 关闭数据库（测试用）。
   Future<void> close() async {
     await _database?.close();
     _database = null;
   }
+}
+
+/// 只使用传入的事务，不能调用单例 DAO，否则会在事务里等待同一个连接。
+class _DbImportTarget implements RecordImportTarget {
+  _DbImportTarget(this.txn);
+
+  final Transaction txn;
+
+  @override
+  Future<List<LessonRecord>> queryRecords() async =>
+      (await txn.query(RecordDb.tableName))
+          .map(LessonRecord.fromDbMap)
+          .toList();
+
+  @override
+  Future<List<RecordTag>> queryTags() async =>
+      (await txn.query(kTagTable)).map(RecordTag.fromMap).toList();
+
+  @override
+  Future<List<RecordEvent>> queryEvents() async =>
+      (await txn.query(kEventTable, orderBy: 'created_at DESC, id DESC'))
+          .map(RecordEvent.fromMap)
+          .toList();
+
+  @override
+  Future<RecordTag> createTag(String name) async {
+    final int id = await txn.insert(kTagTable, <String, Object?>{'name': name});
+    return RecordTag(id: id, name: name);
+  }
+
+  @override
+  Future<RecordEvent> createEvent(String name) async {
+    final DateTime now = DateTime.now();
+    final int id = await txn.insert(kEventTable, <String, Object?>{
+      'name': name,
+      'description': null,
+      'is_archived': 0,
+      'created_at': now.millisecondsSinceEpoch,
+    });
+    return RecordEvent(id: id, name: name, createdAt: now);
+  }
+
+  @override
+  Future<void> insertAll(List<LessonRecord> records) =>
+      RecordDb._insertAll(txn, records);
 }

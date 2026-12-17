@@ -1,9 +1,18 @@
+import 'dart:convert';
+
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../app_theme.dart';
+import '../data/display_settings.dart';
 import '../data/event_db.dart';
 import '../data/pack_catalog.dart';
 import '../data/record_db.dart';
+import '../data/record_export.dart';
+import '../data/record_import.dart';
+import '../data/record_month_filter.dart';
+import '../data/record_sort.dart';
 import '../data/tag_db.dart';
 import '../models/divination_pack.dart';
 import '../models/lesson_record.dart';
@@ -17,6 +26,7 @@ import '../widgets/app_card.dart';
 import '../widgets/event_picker.dart';
 import '../widgets/pack_badge.dart';
 import '../widgets/record_card.dart';
+import '../widgets/settings_widgets.dart';
 import '../widgets/tag_editor.dart';
 import 'event_list_page.dart';
 import 'record_detail_page.dart';
@@ -34,6 +44,7 @@ class RecordListPage extends StatefulWidget {
     this.initialEvent,
     this.clock,
     this.revision = 0,
+    this.displaySettings,
   });
 
   final PackCatalog catalog;
@@ -46,6 +57,9 @@ class RecordListPage extends StatefulWidget {
 
   /// 数据整体变化（覆盖恢复 / 只导入）的版本号；变化时重新加载列表
   final int revision;
+
+  /// 排序方式与问题显示行数的读写接口；测试里可替换为内存实现。
+  final DisplaySettingsSource? displaySettings;
 
   @override
   State<RecordListPage> createState() => _RecordListPageState();
@@ -68,10 +82,15 @@ class _RecordListPageState extends State<RecordListPage> {
   String? _error;
   String _query = '';
   String _packFilter = 'all';
+  RecordListSort _sortMode = RecordListSort.timeDescending;
+  RecordMonth? _monthFilter;
+  int _questionMaxLines = kDefaultRecordListQuestionMaxLines;
 
   RecordStore get _store => widget.store ?? RecordDb.instance;
   TagSource get _tagSource => widget.tagSource ?? TagDb.instance;
   EventSource get _eventSource => widget.eventSource ?? EventDb.instance;
+  DisplaySettingsSource get _displaySettings =>
+      widget.displaySettings ?? const AppDisplaySettings();
   bool get _selecting => _selectedIds.isNotEmpty;
 
   Set<String> get _enabledPackIds => widget.enabledPackIds ??
@@ -86,7 +105,33 @@ class _RecordListPageState extends State<RecordListPage> {
   @override
   void initState() {
     super.initState();
+    _questionMaxLines = kRecordListQuestionMaxLines.value;
+    kRecordListQuestionMaxLines.addListener(_onQuestionMaxLinesChanged);
+    _loadDisplayPrefs();
     _load();
+  }
+
+  void _onQuestionMaxLinesChanged() {
+    final int next = kRecordListQuestionMaxLines.value;
+    if (!mounted || next == _questionMaxLines) return;
+    setState(() => _questionMaxLines = next);
+  }
+
+  Future<void> _loadDisplayPrefs() async {
+    try {
+      final RecordListSort sort = await _displaySettings.loadRecordListSort();
+      if (!mounted) return;
+      if (sort != _sortMode) setState(() => _sortMode = sort);
+    } catch (e) {
+      debugPrint('读取列表排序失败：$e');
+    }
+    try {
+      final int lines =
+          await _displaySettings.loadRecordListQuestionMaxLines();
+      kRecordListQuestionMaxLines.value = lines;
+    } catch (e) {
+      debugPrint('读取列表问题行数失败：$e');
+    }
   }
 
   @override
@@ -98,15 +143,19 @@ class _RecordListPageState extends State<RecordListPage> {
     }
     if (widget.revision != oldWidget.revision) {
       // 恢复/导入换掉了整个库：旧的多选作废，页面重建后再读一遍
+      // 设置也一起被恢复，排序与显示行数要重读
       _selectedIds.clear();
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _load(showLoading: false);
+        if (!mounted) return;
+        _loadDisplayPrefs();
+        _load(showLoading: false);
       });
     }
   }
 
   @override
   void dispose() {
+    kRecordListQuestionMaxLines.removeListener(_onQuestionMaxLinesChanged);
     _searchCtrl.dispose();
     super.dispose();
   }
@@ -145,6 +194,11 @@ class _RecordListPageState extends State<RecordListPage> {
             !events.any((RecordEvent e) => e.id == selectedEventId)) {
           _eventFilter = const EventFilter.all();
         }
+        // 所选月份已经被删空（或覆盖恢复换了数据）时，回到「全部月份」
+        if (_monthFilter != null &&
+            !availableRecordMonths(records).contains(_monthFilter)) {
+          _monthFilter = null;
+        }
         _selectedIds.removeWhere(
           (int id) => !records.any((LessonRecord r) => r.id == id),
         );
@@ -172,6 +226,7 @@ class _RecordListPageState extends State<RecordListPage> {
   List<LessonRecord> _matching({
     required bool applyEvent,
     required bool applyTags,
+    bool applyMonth = true,
   }) {
     final String query = _query.trim().toLowerCase();
     final int? idQuery = int.tryParse(query);
@@ -180,6 +235,9 @@ class _RecordListPageState extends State<RecordListPage> {
     final Map<int, String> names = _eventNames;
     return _records.where((LessonRecord record) {
       if (_packFilter != 'all' && record.packId != _packFilter) {
+        return false;
+      }
+      if (applyMonth && !matchesRecordMonth(record, _monthFilter)) {
         return false;
       }
       if (applyTags && !matchesRecordTags(record.tags, _filterTagIds)) {
@@ -205,8 +263,51 @@ class _RecordListPageState extends State<RecordListPage> {
     }).toList(growable: false);
   }
 
-  List<LessonRecord> get _filtered =>
-      _matching(applyEvent: true, applyTags: true);
+  List<LessonRecord> get _filtered => sortRecords(
+        _matching(applyEvent: true, applyTags: true),
+        _sortMode,
+        catalog: widget.catalog,
+      );
+
+  int _monthCount(String key) {
+    final List<LessonRecord> base = _matching(
+      applyEvent: true,
+      applyTags: true,
+      applyMonth: false,
+    );
+    if (key == 'all') return base.length;
+    final RecordMonth? month = RecordMonth.fromKey(key);
+    if (month == null) return 0;
+    return base
+        .where((LessonRecord record) =>
+            RecordMonth.fromTime(record.divinedAt) == month)
+        .length;
+  }
+
+  Future<void> _onMonthMenu(String value) async {
+    setState(() {
+      _monthFilter = value == 'all' ? null : RecordMonth.fromKey(value);
+      _pruneSelectionToVisible();
+    });
+  }
+
+  Future<void> _onSortMenu(String value) async {
+    final RecordListSort next = RecordListSort.fromId(value);
+    if (next == _sortMode) return;
+    final RecordListSort previous = _sortMode;
+    setState(() {
+      _sortMode = next;
+      _pruneSelectionToVisible();
+    });
+    try {
+      await _displaySettings.saveRecordListSort(next);
+    } catch (e) {
+      debugPrint('保存列表排序失败：$e');
+      if (!mounted) return;
+      setState(() => _sortMode = previous);
+      showSettingsSaveFailed(context);
+    }
+  }
 
   int _eventCount(String key) {
     final List<LessonRecord> base = _matching(
@@ -328,6 +429,7 @@ class _RecordListPageState extends State<RecordListPage> {
     setState(() {
       _filterTagIds = <int>{};
       _eventFilter = const EventFilter.all();
+      _monthFilter = null;
       _pruneSelectionToVisible();
     });
   }
@@ -496,7 +598,7 @@ class _RecordListPageState extends State<RecordListPage> {
     }
   }
 
-  /// 多选：把选中的记录排成汇总长图分享或存入相册。
+  /// 多选「分享」：选中记录既可排成长图，也可导出表格/文字。
   Future<void> _shareSelected() async {
     if (_busy) return;
     final List<int> ids = _selectedIds.toList();
@@ -505,21 +607,35 @@ class _RecordListPageState extends State<RecordListPage> {
             record.id != null && ids.contains(record.id))
         .toList();
     if (targets.isEmpty) return;
+    await _showExportSheet(targets, selectionMode: true);
+  }
 
-    RecordShareOrder order = RecordShareOrder.ascending;
-    bool includeEvent = targets.any((LessonRecord record) => record.eventId != null);
-    bool includeTags = targets.any((LessonRecord record) => record.tags.isNotEmpty);
+  /// 导出面板：排列顺序、包含内容，以及分享图片 / 导出文件 / 复制文字。
+  Future<void> _showExportSheet(
+    List<LessonRecord> targets, {
+    bool selectionMode = false,
+  }) async {
+    final String prefix = selectionMode ? 'record-selection' : 'record-export';
+    RecordExportOrder order = RecordExportOrder.ascending;
+    bool includeEvent =
+        targets.any((LessonRecord record) => record.eventId != null);
+    bool includeTags =
+        targets.any((LessonRecord record) => record.tags.isNotEmpty);
+    bool includeNote = !selectionMode &&
+        targets.any((LessonRecord record) => record.note.trim().isNotEmpty);
 
-    final _SelectedShareChoice? choice =
-        await showActionSheet<_SelectedShareChoice>(
+    final _ExportSheetResult? result =
+        await showActionSheet<_ExportSheetResult>(
       context,
       (BuildContext sheetContext) => StatefulBuilder(
         builder: (BuildContext context, StateSetter setSheetState) {
           final ThemeData theme = Theme.of(context);
           return ActionSheet(
-            title: '分享所选记录',
+            title: selectionMode ? '分享所选记录' : '导出记录',
             detail: '共 ${targets.length} 条',
-            hint: '选中的记录会按下面顺序排成一张长图，不含备注。',
+            hint: selectionMode
+                ? '选中的记录可以排成长图，也可以导出表格或文字；图片不含备注。'
+                : '导出的记录按下面选的顺序排列，可存成文件或复制到剪贴板。',
             body: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
@@ -527,20 +643,21 @@ class _RecordListPageState extends State<RecordListPage> {
                 const SizedBox(height: 6),
                 SizedBox(
                   width: double.infinity,
-                  child: SegmentedButton<RecordShareOrder>(
-                    segments: const <ButtonSegment<RecordShareOrder>>[
-                      ButtonSegment<RecordShareOrder>(
-                        value: RecordShareOrder.ascending,
+                  child: SegmentedButton<RecordExportOrder>(
+                    key: const ValueKey<String>('export-order-selector'),
+                    segments: const <ButtonSegment<RecordExportOrder>>[
+                      ButtonSegment<RecordExportOrder>(
+                        value: RecordExportOrder.ascending,
                         label: Text('时间正序'),
                       ),
-                      ButtonSegment<RecordShareOrder>(
-                        value: RecordShareOrder.descending,
+                      ButtonSegment<RecordExportOrder>(
+                        value: RecordExportOrder.descending,
                         label: Text('时间倒序'),
                       ),
                     ],
-                    selected: <RecordShareOrder>{order},
+                    selected: <RecordExportOrder>{order},
                     showSelectedIcon: false,
-                    onSelectionChanged: (Set<RecordShareOrder> selection) {
+                    onSelectionChanged: (Set<RecordExportOrder> selection) {
                       if (selection.isNotEmpty) {
                         setSheetState(() => order = selection.first);
                       }
@@ -560,7 +677,7 @@ class _RecordListPageState extends State<RecordListPage> {
                   runSpacing: 8,
                   children: <Widget>[
                     FilterChip(
-                      key: const ValueKey<String>('record-selection-show-event'),
+                      key: ValueKey<String>('$prefix-show-event'),
                       label: const Text('事件'),
                       selected: includeEvent,
                       onSelected: targets.any((LessonRecord record) =>
@@ -570,7 +687,7 @@ class _RecordListPageState extends State<RecordListPage> {
                           : null,
                     ),
                     FilterChip(
-                      key: const ValueKey<String>('record-selection-show-tags'),
+                      key: ValueKey<String>('$prefix-show-tags'),
                       label: const Text('标签'),
                       selected: includeTags,
                       onSelected: targets.any((LessonRecord record) =>
@@ -579,38 +696,98 @@ class _RecordListPageState extends State<RecordListPage> {
                               setSheetState(() => includeTags = value)
                           : null,
                     ),
+                    FilterChip(
+                      key: ValueKey<String>('$prefix-show-note'),
+                      label: const Text('备注'),
+                      selected: includeNote,
+                      onSelected: targets.any((LessonRecord record) =>
+                              record.note.trim().isNotEmpty)
+                          ? (bool value) =>
+                              setSheetState(() => includeNote = value)
+                          : null,
+                    ),
                   ],
                 ),
               ],
             ),
             actions: <Widget>[
               ListTile(
-                key: const ValueKey<String>('record-selection-share-image'),
+                key: ValueKey<String>('$prefix-share-image'),
                 leading: const Icon(Icons.image_outlined),
                 title: const Text('分享为图片'),
                 subtitle: const Text('按上面选的顺序排成一张长图，不含备注'),
                 onTap: () => Navigator.pop(
                   sheetContext,
-                  _SelectedShareChoice(
-                    save: false,
+                  _ExportSheetResult(
+                    action: _ExportAction.shareImage,
                     order: order,
                     includeEvent: includeEvent,
                     includeTags: includeTags,
+                    includeNote: includeNote,
                   ),
                 ),
               ),
               ListTile(
-                key: const ValueKey<String>('record-selection-save-image'),
+                key: ValueKey<String>('$prefix-save-image'),
                 leading: const Icon(Icons.save_alt),
                 title: const Text('保存图片到相册'),
                 subtitle: const Text('只存进本机图库，不发给别人'),
                 onTap: () => Navigator.pop(
                   sheetContext,
-                  _SelectedShareChoice(
-                    save: true,
+                  _ExportSheetResult(
+                    action: _ExportAction.saveImage,
                     order: order,
                     includeEvent: includeEvent,
                     includeTags: includeTags,
+                    includeNote: includeNote,
+                  ),
+                ),
+              ),
+              ListTile(
+                key: ValueKey<String>('$prefix-csv'),
+                leading: const Icon(Icons.table_chart_outlined),
+                title: const Text('导出 CSV 表格'),
+                subtitle: const Text('可用 Excel / WPS 打开，也能再导入回来'),
+                onTap: () => Navigator.pop(
+                  sheetContext,
+                  _ExportSheetResult(
+                    action: _ExportAction.shareCsv,
+                    order: order,
+                    includeEvent: includeEvent,
+                    includeTags: includeTags,
+                    includeNote: includeNote,
+                  ),
+                ),
+              ),
+              ListTile(
+                key: ValueKey<String>('$prefix-text'),
+                leading: const Icon(Icons.notes_outlined),
+                title: const Text('导出纯文本'),
+                subtitle: const Text('排好版的长文本，适合存档或发给别人'),
+                onTap: () => Navigator.pop(
+                  sheetContext,
+                  _ExportSheetResult(
+                    action: _ExportAction.shareText,
+                    order: order,
+                    includeEvent: includeEvent,
+                    includeTags: includeTags,
+                    includeNote: includeNote,
+                  ),
+                ),
+              ),
+              ListTile(
+                key: ValueKey<String>('$prefix-copy'),
+                leading: const Icon(Icons.copy_all_outlined),
+                title: const Text('复制到剪贴板'),
+                subtitle: const Text('复制当前顺序和内容的文字版'),
+                onTap: () => Navigator.pop(
+                  sheetContext,
+                  _ExportSheetResult(
+                    action: _ExportAction.copyText,
+                    order: order,
+                    includeEvent: includeEvent,
+                    includeTags: includeTags,
+                    includeNote: includeNote,
                   ),
                 ),
               ),
@@ -619,22 +796,306 @@ class _RecordListPageState extends State<RecordListPage> {
         },
       ),
     );
-    if (choice == null || !mounted) return;
-    if (choice.save) {
-      await _saveSelectedImage(
-        targets,
-        order: choice.order,
-        includeEvent: choice.includeEvent,
-        includeTags: choice.includeTags,
+    if (result == null || !mounted) return;
+    final RecordExportOptions options = RecordExportOptions(
+      includeEvent: result.includeEvent,
+      includeTags: result.includeTags,
+      includeNote: result.includeNote,
+    );
+    final Map<int, String> names =
+        result.includeEvent ? _eventNames : const <int, String>{};
+    switch (result.action) {
+      case _ExportAction.shareImage:
+        await _shareSelectedImage(
+          targets,
+          order: _toShareOrder(result.order),
+          includeEvent: result.includeEvent,
+          includeTags: result.includeTags,
+        );
+      case _ExportAction.saveImage:
+        await _saveSelectedImage(
+          targets,
+          order: _toShareOrder(result.order),
+          includeEvent: result.includeEvent,
+          includeTags: result.includeTags,
+        );
+      case _ExportAction.shareCsv:
+        await _shareExport(
+          targets,
+          RecordExportFormat.csv,
+          eventNames: names,
+          order: result.order,
+          options: options,
+        );
+      case _ExportAction.shareText:
+        await _shareExport(
+          targets,
+          RecordExportFormat.text,
+          eventNames: names,
+          order: result.order,
+          options: options,
+        );
+      case _ExportAction.copyText:
+        await _copyExport(
+          targets,
+          eventNames: names,
+          order: result.order,
+          options: options,
+        );
+    }
+  }
+
+  RecordShareOrder _toShareOrder(RecordExportOrder order) =>
+      order == RecordExportOrder.ascending
+          ? RecordShareOrder.ascending
+          : RecordShareOrder.descending;
+
+  Future<void> _shareExport(
+    List<LessonRecord> targets,
+    RecordExportFormat format, {
+    required Map<int, String> eventNames,
+    required RecordExportOrder order,
+    required RecordExportOptions options,
+  }) async {
+    try {
+      await RecordExporter.share(
+        records: targets,
+        format: format,
+        catalog: widget.catalog,
+        eventNames: eventNames,
+        order: order,
+        options: options,
       );
-    } else {
-      await _shareSelectedImage(
-        targets,
-        order: choice.order,
-        includeEvent: choice.includeEvent,
-        includeTags: choice.includeTags,
+    } catch (e) {
+      debugPrint('导出记录失败：$e');
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('导出失败，请稍后重试')),
       );
     }
+  }
+
+  Future<void> _copyExport(
+    List<LessonRecord> targets, {
+    required Map<int, String> eventNames,
+    required RecordExportOrder order,
+    required RecordExportOptions options,
+  }) async {
+    try {
+      final String content = RecordExporter.contentFor(
+        targets,
+        RecordExportFormat.text,
+        catalog: widget.catalog,
+        eventNames: eventNames,
+        order: order,
+        options: options,
+      );
+      await Clipboard.setData(ClipboardData(text: content));
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('已复制 ${targets.length} 条记录')),
+      );
+    } catch (e) {
+      debugPrint('复制记录失败：$e');
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('复制失败，请稍后重试')),
+      );
+    }
+  }
+
+  void _onRecordMenu(String value) {
+    if (value == 'export') {
+      if (_records.isNotEmpty) {
+        _showExportSheet(List<LessonRecord>.of(_records));
+      }
+      return;
+    }
+    if (value == 'import') _showImportSheet();
+  }
+
+  Future<void> _showImportSheet() async {
+    final _ImportAction? action = await showActionSheet<_ImportAction>(
+      context,
+      (BuildContext sheetContext) => ActionSheet(
+        title: '导入记录',
+        hint: '从导出的 CSV 或填好的模板导入；和本机完全相同的记录会自动跳过，标签和事件按名称复用或新建。',
+        actions: <Widget>[
+          ListTile(
+            key: const ValueKey<String>('import-pick-csv'),
+            leading: const Icon(Icons.file_open_outlined),
+            title: const Text('从 CSV 文件导入'),
+            subtitle: const Text('选择之前导出的 CSV 或填好的模板'),
+            onTap: () => Navigator.pop(sheetContext, _ImportAction.pickFile),
+          ),
+          ListTile(
+            key: const ValueKey<String>('import-download-template'),
+            leading: const Icon(Icons.description_outlined),
+            title: const Text('下载填写模板'),
+            subtitle: const Text('带两行示例的 CSV 模板，填好后从上面导入'),
+            onTap: () => Navigator.pop(sheetContext, _ImportAction.template),
+          ),
+        ],
+      ),
+    );
+    if (action == null || !mounted) return;
+    switch (action) {
+      case _ImportAction.template:
+        try {
+          await RecordExporter.shareImportTemplate();
+        } catch (e) {
+          debugPrint('导出导入模板失败：$e');
+          if (!mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('模板导出失败，请稍后重试')),
+          );
+        }
+      case _ImportAction.pickFile:
+        await _pickAndImportCsv();
+    }
+  }
+
+  Future<void> _pickAndImportCsv() async {
+    if (_busy) return;
+    final PlatformFile? file;
+    try {
+      file = await FilePicker.pickFile(
+        dialogTitle: '选择要导入的 CSV 文件',
+        type: FileType.any,
+      );
+    } catch (e) {
+      debugPrint('打开文件选择器失败：$e');
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('无法打开文件选择器，请稍后再试')),
+      );
+      return;
+    }
+    if (file == null || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      final List<int> bytes = await file.readAsBytes();
+      final String text;
+      try {
+        text = utf8.decode(bytes);
+      } on FormatException {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('文件不是 UTF-8 编码的 CSV；请在表格软件里选「CSV UTF-8」另存后再导入'),
+          ),
+        );
+        return;
+      }
+      final ImportParseResult parsed =
+          RecordImporter.parseCsv(text, catalog: widget.catalog);
+      if (!mounted) return;
+      if (parsed.entries.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              parsed.issues.isEmpty
+                  ? '文件里没有可导入的记录'
+                  : '没有可导入的记录：${parsed.issues.length} 行需要修改',
+            ),
+          ),
+        );
+        return;
+      }
+      final bool? confirmed = await _confirmImport(parsed);
+      if (confirmed != true || !mounted) return;
+      final ImportSaveResult saved =
+          await RecordDb.instance.importRecords(parsed);
+      if (!mounted) return;
+      await _load(showLoading: false);
+      if (!mounted) return;
+      final StringBuffer message = StringBuffer('已导入 ${saved.imported} 条');
+      if (saved.duplicates > 0) message.write('，跳过重复 ${saved.duplicates} 条');
+      if (parsed.issues.isNotEmpty) {
+        message.write('，跳过无法识别 ${parsed.issues.length} 行');
+      }
+      if (saved.createdTags > 0) message.write('，新建标签 ${saved.createdTags} 个');
+      if (saved.createdEvents > 0) {
+        message.write('，新建事件 ${saved.createdEvents} 个');
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(message.toString())),
+      );
+    } on ImportFormatException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(e.message)),
+      );
+    } catch (e) {
+      debugPrint('导入记录失败：$e');
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('导入失败，请稍后重试')),
+      );
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<bool?> _confirmImport(ImportParseResult parsed) {
+    final ThemeData theme = Theme.of(context);
+    final List<ImportIssue> issues = parsed.issues;
+    return showDialog<bool>(
+      context: context,
+      builder: (BuildContext dialogContext) => AlertDialog(
+        title: Text('导入 ${parsed.entries.length} 条记录？'),
+        scrollable: true,
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Text('共 ${parsed.totalRows} 行数据，其中 ${parsed.entries.length} 行可以导入。'),
+            if (parsed.skippedExamples.isNotEmpty) ...<Widget>[
+              const SizedBox(height: 6),
+              Text('模板示例行（${parsed.skippedExamples.length} 行）会自动跳过。'),
+            ],
+            if (issues.isNotEmpty) ...<Widget>[
+              const SizedBox(height: 10),
+              Text(
+                '有 ${issues.length} 行无法识别，将跳过：',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: theme.colorScheme.error,
+                ),
+              ),
+              const SizedBox(height: 4),
+              for (final ImportIssue issue in issues.take(5))
+                Text(
+                  '第 ${issue.line} 行：${issue.reason}',
+                  style: theme.textTheme.bodySmall,
+                ),
+              if (issues.length > 5)
+                Text(
+                  '……还有 ${issues.length - 5} 行未列出',
+                  style: theme.textTheme.bodySmall,
+                ),
+            ],
+            const SizedBox(height: 10),
+            Text(
+              '与本机重复的记录会自动跳过；不存在的标签和事件会按名称新建。',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('取消'),
+          ),
+          TextButton(
+            key: const ValueKey<String>('import-confirm'),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('导入'),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> _shareSelectedImage(
@@ -763,7 +1224,8 @@ class _RecordListPageState extends State<RecordListPage> {
     if (filtered.isEmpty) {
       final bool narrowed = _query.trim().isNotEmpty ||
           !_eventFilter.isAll ||
-          _filterTagIds.isNotEmpty;
+          _filterTagIds.isNotEmpty ||
+          _monthFilter != null;
       return _refreshableEmpty(
         Center(
           child: Padding(
@@ -796,6 +1258,7 @@ class _RecordListPageState extends State<RecordListPage> {
             pack: pack,
             eventName: eventId == null ? null : names[eventId],
             selected: record.id != null && _selectedIds.contains(record.id),
+            questionMaxLines: _questionMaxLines,
             onTap: () =>
                 _selecting ? _toggleSelect(record) : _openDetail(record),
             onLongPress: _selecting ? null : () => _enterSelect(record),
@@ -844,7 +1307,10 @@ class _RecordListPageState extends State<RecordListPage> {
     final ThemeData theme = Theme.of(context);
     final ColorScheme colors = theme.colorScheme;
     final List<RecordEvent> events = _visibleFilterEvents;
-    final bool hasFilter = !_eventFilter.isAll || _filterTagIds.isNotEmpty;
+    final List<RecordMonth> months = availableRecordMonths(_records);
+    final bool hasFilter = !_eventFilter.isAll ||
+        _filterTagIds.isNotEmpty ||
+        _monthFilter != null;
     final TextStyle chipStyle = theme.textTheme.labelMedium?.copyWith(
           color: colors.onSurface,
           fontWeight: FontWeight.w500,
@@ -864,6 +1330,38 @@ class _RecordListPageState extends State<RecordListPage> {
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
       child: Row(
         children: <Widget>[
+          PopupMenuButton<String>(
+            key: const ValueKey<String>('month-filter'),
+            tooltip: '按年月筛选',
+            onSelected: _onMonthMenu,
+            itemBuilder: (BuildContext context) => <PopupMenuEntry<String>>[
+              _eventMenuItem('all', '全部月份', _monthCount('all')),
+              for (final RecordMonth month in months)
+                _eventMenuItem(month.key, month.label, _monthCount(month.key)),
+            ],
+            child: chip(Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Icon(
+                  Icons.calendar_month_outlined,
+                  size: 16,
+                  color: colors.primary,
+                ),
+                const SizedBox(width: 5),
+                Text(
+                  _monthFilter == null ? '全部月份' : _monthFilter!.shortLabel,
+                  style: chipStyle,
+                ),
+                const SizedBox(width: 2),
+                Icon(
+                  Icons.arrow_drop_down,
+                  size: 18,
+                  color: colors.onSurfaceVariant,
+                ),
+              ],
+            )),
+          ),
+          const SizedBox(width: 8),
           PopupMenuButton<String>(
             key: const ValueKey<String>('event-filter'),
             tooltip: '筛选事件',
@@ -1051,6 +1549,23 @@ class _RecordListPageState extends State<RecordListPage> {
               key: const ValueKey<String>('select-all-visible'),
               onPressed: filtered.isEmpty ? null : _selectAll,
               child: Text(allSelected ? '取消全选' : '全选'),
+            )
+          else
+            PopupMenuButton<String>(
+              key: const ValueKey<String>('record-actions-menu'),
+              tooltip: '导入与导出',
+              onSelected: _onRecordMenu,
+              itemBuilder: (BuildContext context) => <PopupMenuEntry<String>>[
+                const PopupMenuItem<String>(
+                  value: 'import',
+                  child: Text('导入记录'),
+                ),
+                PopupMenuItem<String>(
+                  value: 'export',
+                  enabled: _records.isNotEmpty,
+                  child: const Text('导出记录'),
+                ),
+              ],
             ),
         ],
       ),
@@ -1101,10 +1616,35 @@ class _RecordListPageState extends State<RecordListPage> {
                       ),
                     ),
                   ),
-                  Text(
-                    '按时间倒序',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
+                  PopupMenuButton<RecordListSort>(
+                    key: const ValueKey<String>('record-sort-menu'),
+                    tooltip: '排序方式',
+                    onSelected: (RecordListSort mode) => _onSortMenu(mode.id),
+                    itemBuilder: (BuildContext context) =>
+                        <PopupMenuEntry<RecordListSort>>[
+                      for (final RecordListSort mode in RecordListSort.values)
+                        CheckedPopupMenuItem<RecordListSort>(
+                          key: ValueKey<String>('sort-option-${mode.id}'),
+                          value: mode,
+                          checked: _sortMode == mode,
+                          child: Text(mode.label),
+                        ),
+                    ],
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        Text(
+                          _sortMode.label,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                        Icon(
+                          Icons.arrow_drop_down,
+                          size: 18,
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ],
                     ),
                   ),
                 ],
@@ -1127,16 +1667,28 @@ class _RecordListPageState extends State<RecordListPage> {
   }
 }
 
-class _SelectedShareChoice {
-  const _SelectedShareChoice({
-    required this.save,
+enum _ExportAction {
+  shareImage,
+  saveImage,
+  shareCsv,
+  shareText,
+  copyText,
+}
+
+class _ExportSheetResult {
+  const _ExportSheetResult({
+    required this.action,
     required this.order,
     required this.includeEvent,
     required this.includeTags,
+    required this.includeNote,
   });
 
-  final bool save;
-  final RecordShareOrder order;
+  final _ExportAction action;
+  final RecordExportOrder order;
   final bool includeEvent;
   final bool includeTags;
+  final bool includeNote;
 }
+
+enum _ImportAction { pickFile, template }

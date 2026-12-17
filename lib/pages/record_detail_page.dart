@@ -521,9 +521,12 @@ class _RecordDetailPageState extends State<RecordDetailPage> {
           const SizedBox(width: 4),
         ],
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-        child: Column(
+      // 正文整体包在 SelectionArea 里：长按任意一段课文、问题或备注，
+      // 都能像普通文本一样跨段落拖选、复制。
+      body: SelectionArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+          child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             _heroCard(context, pack, lesson),
@@ -646,6 +649,7 @@ class _RecordDetailPageState extends State<RecordDetailPage> {
               ),
             ]),
           ],
+          ),
         ),
       ),
     );

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
 import '../app_theme.dart';
+import '../data/display_settings.dart';
 import '../data/event_db.dart';
 import '../data/pack_catalog.dart';
 import '../data/record_db.dart';
@@ -16,6 +17,7 @@ import '../update/app_version_info.dart';
 import '../widgets/app_card.dart';
 import '../widgets/pack_badge.dart';
 import '../widgets/settings_widgets.dart';
+import 'appearance_settings_page.dart';
 import 'backup_page.dart';
 import 'event_list_page.dart';
 
@@ -31,6 +33,7 @@ class SettingsPage extends StatefulWidget {
     this.tagSource,
     this.eventSource,
     this.clock,
+    this.displaySettings,
   });
 
   final PackCatalog catalog;
@@ -41,6 +44,7 @@ class SettingsPage extends StatefulWidget {
   final TagSource? tagSource;
   final EventSource? eventSource;
   final DateTime Function()? clock;
+  final DisplaySettingsSource? displaySettings;
 
   @override
   State<SettingsPage> createState() => _SettingsPageState();
@@ -85,6 +89,27 @@ class _SettingsPageState extends State<SettingsPage> {
     Navigator.of(context).push(
       MaterialPageRoute<void>(builder: (_) => page),
     );
+  }
+
+  DisplaySettingsSource get _displaySettings =>
+      widget.displaySettings ?? const AppDisplaySettings();
+
+  /// 一级页上「外观与显示」一行的当前状态摘要。
+  String _appearanceSummary() {
+    final String theme;
+    switch (kThemeMode.value) {
+      case ThemeMode.light:
+        theme = '明亮';
+      case ThemeMode.dark:
+        theme = '暗黑';
+      case ThemeMode.system:
+        theme = '跟随系统';
+    }
+    final String scale =
+        kFollowSystemTextScale.value ? '字号跟随系统' : '字号固定';
+    final int lines = kRecordListQuestionMaxLines.value;
+    final String question = lines == 0 ? '问题全部显示' : '问题 $lines 行';
+    return '$theme · $scale · $question';
   }
 
   Future<void> _togglePack(DivinationPack pack, bool next) async {
@@ -416,6 +441,26 @@ class _SettingsPageState extends State<SettingsPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
+                  ListenableBuilder(
+                    listenable: Listenable.merge(<Listenable>[
+                      kThemeMode,
+                      kFollowSystemTextScale,
+                      kRecordListQuestionMaxLines,
+                    ]),
+                    builder: (BuildContext context, Widget? _) {
+                      return _entryRow(
+                        context,
+                        key: const ValueKey<String>('appearance-settings-entry'),
+                        icon: Icons.palette_outlined,
+                        title: '外观与显示',
+                        summary: _appearanceSummary(),
+                        onTap: () => _open(AppearanceSettingsPage(
+                          settings: _displaySettings,
+                        )),
+                      );
+                    },
+                  ),
+                  _divider(context),
                   InkWell(
                     key: const ValueKey<String>('app-version'),
                     onTap: checking ? null : _checkForUpdate,
