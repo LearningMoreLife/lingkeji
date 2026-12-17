@@ -1581,6 +1581,12 @@ void main() {
       await tapKey(tester, 'month-filter');
       expect(find.text('2026 年 12 月'), findsOneWidget);
       expect(find.text('2025 年 12 月'), findsOneWidget);
+      // 菜单宽度按内容自适应，不再沿用旧的固定宽度（220 内容 + 32 内边距）
+      final Finder monthItem = find.ancestor(
+        of: find.text('2026 年 12 月'),
+        matching: find.byType(PopupMenuItem<String>),
+      );
+      expect(tester.getSize(monthItem).width, lessThan(252));
       await tester.tap(find.text('2026 年 12 月'));
       await tester.pumpAndSettle();
 

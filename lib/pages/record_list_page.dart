@@ -1303,6 +1303,27 @@ class _RecordListPageState extends State<RecordListPage> {
     final List<RecordEvent> archivedEvents =
         _events.where((RecordEvent event) => event.isArchived).toList();
     final List<RecordMonth> months = availableRecordMonths(_records);
+    // 菜单宽度按各自条目内容估算，月份和事件互不影响。
+    final List<_FilterMenuEntry> monthEntries = <_FilterMenuEntry>[
+      _FilterMenuEntry('all', '全部月份', _monthCount('all')),
+      for (final RecordMonth month in months)
+        _FilterMenuEntry(month.key, month.label, _monthCount(month.key)),
+    ];
+    final double monthMenuWidth = _filterMenuWidth(context, monthEntries);
+    final List<_FilterMenuEntry> eventEntries = <_FilterMenuEntry>[
+      _FilterMenuEntry('all', '全部事件', _eventCount('all')),
+      _FilterMenuEntry('unassigned', '无事件', _eventCount('unassigned')),
+      for (final RecordEvent event in activeEvents)
+        _FilterMenuEntry('${event.id}', event.name, _eventCount('${event.id}')),
+      for (final RecordEvent event in archivedEvents)
+        _FilterMenuEntry(
+          '${event.id}',
+          event.name,
+          _eventCount('${event.id}'),
+          archived: true,
+        ),
+    ];
+    final double eventMenuWidth = _filterMenuWidth(context, eventEntries);
     final bool hasFilter = !_eventFilter.isAll ||
         _filterTagIds.isNotEmpty ||
         _monthFilter != null;
@@ -1328,11 +1349,14 @@ class _RecordListPageState extends State<RecordListPage> {
           PopupMenuButton<String>(
             key: const ValueKey<String>('month-filter'),
             tooltip: '按年月筛选',
+            // 弹出菜单默认按 56 的步长向上取整，这里直接给紧约束让宽度贴合内容。
+            constraints: BoxConstraints.tightFor(
+              width: monthMenuWidth + _kFilterMenuItemHorizontalPadding,
+            ),
             onSelected: _onMonthMenu,
             itemBuilder: (BuildContext context) => <PopupMenuEntry<String>>[
-              _eventMenuItem('all', '全部月份', _monthCount('all')),
-              for (final RecordMonth month in months)
-                _eventMenuItem(month.key, month.label, _monthCount(month.key)),
+              for (final _FilterMenuEntry entry in monthEntries)
+                _filterMenuItem(entry, width: monthMenuWidth),
             ],
             child: chip(Row(
               mainAxisSize: MainAxisSize.min,
@@ -1360,33 +1384,33 @@ class _RecordListPageState extends State<RecordListPage> {
           PopupMenuButton<String>(
             key: const ValueKey<String>('event-filter'),
             tooltip: '筛选事件',
+            constraints: BoxConstraints.tightFor(
+              width: eventMenuWidth + _kFilterMenuItemHorizontalPadding,
+            ),
             onSelected: _onEventMenu,
-            itemBuilder: (BuildContext context) => <PopupMenuEntry<String>>[
-              _eventMenuItem('all', '全部事件', _eventCount('all')),
-              _eventMenuItem(
-                'unassigned',
-                '无事件',
-                _eventCount('unassigned'),
-              ),
-              for (final RecordEvent event in activeEvents)
-                _eventMenuItem('${event.id}', event.name, _eventCount('${event.id}')),
-              // 归档只是录入时收起入口；筛选旧记录时已归档事件仍要能直接选到。
-              if (archivedEvents.isNotEmpty) ...<PopupMenuEntry<String>>[
+            itemBuilder: (BuildContext context) {
+              final List<_FilterMenuEntry> active = eventEntries
+                  .where((_FilterMenuEntry entry) => !entry.archived)
+                  .toList();
+              final List<_FilterMenuEntry> archived = eventEntries
+                  .where((_FilterMenuEntry entry) => entry.archived)
+                  .toList();
+              return <PopupMenuEntry<String>>[
+                for (final _FilterMenuEntry entry in active)
+                  _filterMenuItem(entry, width: eventMenuWidth),
+                // 归档只是录入时收起入口；筛选旧记录时已归档事件仍要能直接选到。
+                if (archived.isNotEmpty) ...<PopupMenuEntry<String>>[
+                  const PopupMenuDivider(),
+                  for (final _FilterMenuEntry entry in archived)
+                    _filterMenuItem(entry, width: eventMenuWidth),
+                ],
                 const PopupMenuDivider(),
-                for (final RecordEvent event in archivedEvents)
-                  _eventMenuItem(
-                    '${event.id}',
-                    event.name,
-                    _eventCount('${event.id}'),
-                    archived: true,
-                  ),
-              ],
-              const PopupMenuDivider(),
-              const PopupMenuItem<String>(
-                value: 'manage',
-                child: Text('管理事件'),
-              ),
-            ],
+                const PopupMenuItem<String>(
+                  value: 'manage',
+                  child: Text('管理事件'),
+                ),
+              ];
+            },
             child: chip(Row(
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
@@ -1442,17 +1466,57 @@ class _RecordListPageState extends State<RecordListPage> {
     );
   }
 
-  PopupMenuItem<String> _eventMenuItem(
-    String value,
-    String label,
-    int count, {
-    bool archived = false,
+  /// 估算一组筛选条目需要的宽度：跟标签、条数、徽标文字长度相关，
+  /// 但限制在 [120, 232] 内，短内容不空撑，长事件名留出省略号空间。
+  double _filterMenuWidth(BuildContext context, List<_FilterMenuEntry> entries) {
+    final ThemeData theme = Theme.of(context);
+    final TextStyle labelStyle =
+        theme.textTheme.labelLarge ?? const TextStyle(fontSize: 14);
+    const TextStyle countStyle = TextStyle(fontSize: 12);
+    const TextStyle badgeStyle = TextStyle(fontSize: 11, height: 1.3);
+    final TextScaler textScaler = MediaQuery.textScalerOf(context);
+    final TextDirection direction = Directionality.of(context);
+
+    double measure(String text, TextStyle style) {
+      final TextPainter painter = TextPainter(
+        text: TextSpan(text: text, style: style),
+        maxLines: 1,
+        textDirection: direction,
+        textScaler: textScaler,
+      )..layout();
+      final double width = painter.width;
+      painter.dispose();
+      return width;
+    }
+
+    double widest = 0;
+    for (final _FilterMenuEntry entry in entries) {
+      double width = measure(entry.label, labelStyle);
+      if (entry.archived) {
+        // 6 间距 + 徽标（左右各 5 内边距）+「已归档」文字
+        width += 6 + 10 + measure('已归档', badgeStyle);
+      }
+      width += 12 + measure('${entry.count} 条', countStyle);
+      if (width > widest) widest = width;
+    }
+    final double wanted = widest.ceilToDouble() + 1;
+    if (wanted < 120) return 120;
+    if (wanted > 232) return 232;
+    return wanted;
+  }
+
+  PopupMenuItem<String> _filterMenuItem(
+    _FilterMenuEntry entry, {
+    required double width,
   }) {
     final ColorScheme colors = Theme.of(context).colorScheme;
+    final String label = entry.label;
+    final int count = entry.count;
+    final bool archived = entry.archived;
     return PopupMenuItem<String>(
-      value: value,
+      value: entry.value,
       child: SizedBox(
-        width: 220,
+        width: width,
         child: Row(
           children: <Widget>[
             Expanded(
@@ -1728,3 +1792,20 @@ class _ExportSheetResult {
 }
 
 enum _ImportAction { pickFile, template }
+/// 筛选下拉条目左右内边距之和（Material 3 PopupMenuItem 默认左右各 12）。
+const double _kFilterMenuItemHorizontalPadding = 24;
+
+/// 筛选下拉里的一个条目。
+class _FilterMenuEntry {
+  const _FilterMenuEntry(
+    this.value,
+    this.label,
+    this.count, {
+    this.archived = false,
+  });
+
+  final String value;
+  final String label;
+  final int count;
+  final bool archived;
+}
