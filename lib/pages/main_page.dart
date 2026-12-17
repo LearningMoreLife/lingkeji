@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../data/backup_service.dart';
+import '../data/data_revision.dart';
 import '../data/event_db.dart';
 import '../data/pack_catalog.dart';
 import '../data/pack_registry.dart';
@@ -46,6 +47,9 @@ class _MainPageState extends State<MainPage> with WidgetsBindingObserver {
   Timer? _updateTimer;
   Set<String> _enabledPackIds = kAllPackIds.toSet();
 
+  /// 数据整体变化（覆盖恢复 / 只导入）时递增，传给记录页触发重新加载
+  int _dataRevision = kDataRevision.value;
+
   PackSettingsSource get _packSettings =>
       widget.packSettings ?? const AppPackSettings();
 
@@ -53,6 +57,7 @@ class _MainPageState extends State<MainPage> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    kDataRevision.addListener(_onDataRevisionChanged);
     _loadEnabledPacks();
     _scheduleUpdateWork();
   }
@@ -60,8 +65,16 @@ class _MainPageState extends State<MainPage> with WidgetsBindingObserver {
   @override
   void dispose() {
     _updateTimer?.cancel();
+    kDataRevision.removeListener(_onDataRevisionChanged);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
+  }
+
+  void _onDataRevisionChanged() {
+    if (!mounted) return;
+    // 恢复会连同「内容包开关」一起换掉，所以两样都要重读
+    _loadEnabledPacks();
+    setState(() => _dataRevision = kDataRevision.value);
   }
 
   @override
@@ -117,6 +130,7 @@ class _MainPageState extends State<MainPage> with WidgetsBindingObserver {
           RecordListPage(
             catalog: widget.catalog,
             enabledPackIds: _enabledPackIds,
+            revision: _dataRevision,
             store: widget.store,
             tagSource: widget.tagSource,
             eventSource: widget.eventSource,

@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lingkeji/app.dart';
+import 'package:lingkeji/data/data_revision.dart';
 import 'package:lingkeji/data/event_db.dart';
 import 'package:lingkeji/data/lesson_repository.dart';
 import 'package:lingkeji/data/pack_catalog.dart';
@@ -471,6 +472,46 @@ void main() {
         findsOneWidget,
       );
     });
+
+    testWidgets('数据整体变化通知（恢复/导入）后首页记录与课种开关自动刷新', (
+      WidgetTester tester,
+    ) async {
+      final InMemoryRecordStore store = InMemoryRecordStore(<LessonRecord>[
+        sampleRecord(id: 1, question: '甲'),
+      ]);
+      final FakePackSettings packSettings = FakePackSettings(<String>{
+        'guanyin',
+        'wenshu',
+        'guandi',
+      });
+      await pumpApp(
+        tester,
+        store: store,
+        packSettings: packSettings,
+      );
+      expect(find.byKey(const ValueKey<String>('record-1')), findsOneWidget);
+      expect(find.byKey(const ValueKey<String>('record-2')), findsNothing);
+      expect(
+        find.byKey(const ValueKey<String>('pack-filter-wenshu')),
+        findsOneWidget,
+      );
+
+      // 模拟恢复/导入换了整个库：记录和内容包开关都变了
+      await store.insert(sampleRecord(question: '乙'));
+      packSettings.enabled = <String>{'guanyin', 'guandi'};
+      bumpDataRevision();
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const ValueKey<String>('record-2')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey<String>('pack-filter-wenshu')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const ValueKey<String>('pack-filter-guandi')),
+        findsOneWidget,
+      );
+    });
   });
 
   group('标签与事件', () {
@@ -586,6 +627,45 @@ void main() {
       expect(find.text('已删除 2 条记录'), findsOneWidget);
       expect(find.text('已选 2 条'), findsNothing);
       expect(find.byKey(const ValueKey<String>('record-3')), findsOneWidget);
+    });
+
+    testWidgets('搜索后不可见的已选记录不再计入选中，也不会被批量删除', (
+      WidgetTester tester,
+    ) async {
+      final InMemoryRecordStore store = InMemoryRecordStore(<LessonRecord>[
+        sampleRecord(id: 1, question: '甲'),
+        sampleRecord(
+          id: 2,
+          question: '乙',
+          divinedAt: DateTime(2026, 12, 14),
+        ),
+        sampleRecord(
+          id: 3,
+          question: '丙',
+          divinedAt: DateTime(2026, 12, 13),
+        ),
+      ]);
+      await pumpApp(tester, store: store);
+
+      await tester.longPress(find.byKey(const ValueKey<String>('record-1')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey<String>('record-2')));
+      await tester.pumpAndSettle();
+      expect(find.text('已选 2 条'), findsOneWidget);
+
+      // 搜索只剩「甲」：被藏起来的 record-2 应从选中集里去掉
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('record-search')),
+        '甲',
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey<String>('record-2')), findsNothing);
+      expect(find.text('已选 1 条'), findsOneWidget);
+
+      await tapKey(tester, 'batch-delete');
+      expect(find.text('删除所选记录？'), findsOneWidget);
+      await tapKey(tester, 'batch-delete-confirm');
+      expect(store.records.map((LessonRecord r) => r.id), <int>[2, 3]);
     });
 
     testWidgets('详情页展示记录所属事件和标签', (WidgetTester tester) async {

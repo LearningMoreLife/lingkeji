@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../widgets/action_sheet.dart';
 import '../widgets/progress_dialog.dart';
 import 'auto_backup.dart';
+import 'data_revision.dart';
 import 'full_backup_service.dart';
 import 'recovery_copy.dart';
 
@@ -201,6 +202,8 @@ class RestoreFlow {
       return false;
     }
 
+    // 数据已经换掉了：通知一直挂着的首页重新加载记录与内容包开关
+    bumpDataRevision();
     if (!context.mounted) return false;
     await _showReplaceDone(context, result, copy);
     if (!context.mounted) return false;
@@ -314,6 +317,8 @@ class RestoreFlow {
       return false;
     }
 
+    // 只导入也要刷新：新记录/标签/事件已经写进库里了
+    bumpDataRevision();
     if (!context.mounted) return false;
     await _showMergeDone(context, result);
     if (!context.mounted) return false;

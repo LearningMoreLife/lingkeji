@@ -704,9 +704,12 @@ class _BackupPageState extends State<BackupPage> {
     final DateTime? latest = _latestOf(local, cloud);
 
     if (_hasAutoProblem()) {
-      final String reason = settingsNow.localEnabled
-          ? status.lastErrorLocal
-          : status.lastErrorCloud;
+      // 两个去向都开时，可能只有一边失败；取已启用去向里第一个非空原因，
+      // 不能只看本机（本机成功、云端失败时会拼出空白的「有去向失败：」）。
+      final String reason = <String>[
+        if (settingsNow.localEnabled) status.lastErrorLocal,
+        if (settingsNow.cloudEnabled) status.lastErrorCloud,
+      ].firstWhere((String error) => error.isNotEmpty, orElse: () => '');
       return '有去向失败：$reason';
     }
     if (settingsNow.cloudEnabled && status.pendingCloud) {

@@ -30,6 +30,7 @@ class RecordListPage extends StatefulWidget {
     this.eventSource,
     this.initialEvent,
     this.clock,
+    this.revision = 0,
   });
 
   final PackCatalog catalog;
@@ -39,6 +40,9 @@ class RecordListPage extends StatefulWidget {
   final EventSource? eventSource;
   final RecordEvent? initialEvent;
   final DateTime Function()? clock;
+
+  /// 数据整体变化（覆盖恢复 / 只导入）的版本号；变化时重新加载列表
+  final int revision;
 
   @override
   State<RecordListPage> createState() => _RecordListPageState();
@@ -89,6 +93,13 @@ class _RecordListPageState extends State<RecordListPage> {
     if (_packFilter != 'all' && !enabled.contains(_packFilter)) {
       _packFilter = 'all';
     }
+    if (widget.revision != oldWidget.revision) {
+      // 恢复/导入换掉了整个库：旧的多选作废，页面重建后再读一遍
+      _selectedIds.clear();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _load(showLoading: false);
+      });
+    }
   }
 
   @override
@@ -134,6 +145,7 @@ class _RecordListPageState extends State<RecordListPage> {
         _selectedIds.removeWhere(
           (int id) => !records.any((LessonRecord r) => r.id == id),
         );
+        _pruneSelectionToVisible();
         _loading = false;
         _error = null;
       });
@@ -280,6 +292,7 @@ class _RecordListPageState extends State<RecordListPage> {
         if (!mounted) return;
         setState(() {
           _filterTagIds = selected.map((RecordTag tag) => tag.id).toSet();
+          _pruneSelectionToVisible();
         });
       },
     );
@@ -304,6 +317,7 @@ class _RecordListPageState extends State<RecordListPage> {
         final int? id = int.tryParse(value);
         if (id != null) _eventFilter = EventFilter.event(id);
       }
+      _pruneSelectionToVisible();
     });
   }
 
@@ -311,7 +325,21 @@ class _RecordListPageState extends State<RecordListPage> {
     setState(() {
       _filterTagIds = <int>{};
       _eventFilter = const EventFilter.all();
+      _pruneSelectionToVisible();
     });
+  }
+
+  /// 让多选集只包含当前可见的记录。
+  ///
+  /// 搜索或筛选把已选记录藏起来后，如果还留在 [_selectedIds] 里，
+  /// 顶部仍显示「已选 N 条」，批量删除/归属也会作用到看不见的记录上。
+  void _pruneSelectionToVisible() {
+    if (_selectedIds.isEmpty) return;
+    final Set<int> visibleIds = _filtered
+        .map((LessonRecord record) => record.id)
+        .whereType<int>()
+        .toSet();
+    _selectedIds.removeWhere((int id) => !visibleIds.contains(id));
   }
 
   void _toggleSelect(LessonRecord record) {
@@ -593,7 +621,10 @@ class _RecordListPageState extends State<RecordListPage> {
             key: const ValueKey<String>('pack-filter-all'),
             label: '全部',
             selected: _packFilter == 'all',
-            onTap: () => setState(() => _packFilter = 'all'),
+            onTap: () => setState(() {
+              _packFilter = 'all';
+              _pruneSelectionToVisible();
+            }),
           ),
           for (final DivinationPack pack in packs) ...<Widget>[
             const SizedBox(width: 8),
@@ -602,7 +633,10 @@ class _RecordListPageState extends State<RecordListPage> {
               label: pack.displayName,
               pack: pack,
               selected: _packFilter == pack.id,
-              onTap: () => setState(() => _packFilter = pack.id),
+              onTap: () => setState(() {
+                _packFilter = pack.id;
+                _pruneSelectionToVisible();
+              }),
             ),
           ],
         ],
@@ -842,12 +876,18 @@ class _RecordListPageState extends State<RecordListPage> {
                         tooltip: '清空搜索',
                         onPressed: () {
                           _searchCtrl.clear();
-                          setState(() => _query = '');
+                          setState(() {
+                            _query = '';
+                            _pruneSelectionToVisible();
+                          });
                         },
                         icon: const Icon(Icons.close, size: 18),
                       ),
               ),
-              onChanged: (String value) => setState(() => _query = value),
+              onChanged: (String value) => setState(() {
+                _query = value;
+                _pruneSelectionToVisible();
+              }),
             ),
           ),
           if (!_selecting) _filterBar(context),

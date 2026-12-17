@@ -9,13 +9,21 @@ import 'package:lingkeji/update/app_update_downloader.dart';
 /// 下载逻辑里最容易错的不是网络，是偏移量：半截文件 + Range 头 + 206 拼错一位，
 /// 得到的包 sha256 就对不上。用真的 socket 测一遍比 mock 有意义。
 class _TestServer {
-  _TestServer._(this._server, this.payload, this.failures);
+  _TestServer._(
+    this._server,
+    this.payload,
+    this.failures, {
+    this.rejectAllRanges = false,
+  });
 
   final HttpServer _server;
   final List<int> payload;
 
   /// 前几次请求直接返回 500，用来模拟「这个源挂了」
   int failures;
+
+  /// 模拟不认 Range（或 Range 越界）的服务端：带 Range 的请求一律回 416
+  final bool rejectAllRanges;
 
   final List<String?> seenRanges = <String?>[];
 
@@ -24,10 +32,16 @@ class _TestServer {
   static Future<_TestServer> start(
     List<int> payload, {
     int failures = 0,
+    bool rejectAllRanges = false,
   }) async {
     final HttpServer server =
         await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-    final _TestServer instance = _TestServer._(server, payload, failures);
+    final _TestServer instance = _TestServer._(
+      server,
+      payload,
+      failures,
+      rejectAllRanges: rejectAllRanges,
+    );
     server.listen((HttpRequest request) async {
       instance.seenRanges.add(request.headers.value(HttpHeaders.rangeHeader));
       if (instance.failures > 0) {
@@ -39,6 +53,12 @@ class _TestServer {
       final String? range = request.headers.value(HttpHeaders.rangeHeader);
       if (range != null && range.startsWith('bytes=')) {
         final int start = int.parse(range.substring(6).split('-').first);
+        if (instance.rejectAllRanges || start >= payload.length) {
+          request.response.statusCode =
+              HttpStatus.requestedRangeNotSatisfiable;
+          await request.response.close();
+          return;
+        }
         final List<int> slice = payload.sublist(start);
         request.response.statusCode = HttpStatus.partialContent;
         request.response.contentLength = slice.length;
@@ -219,6 +239,80 @@ void main() {
       throwsA(isA<UpdateCancelled>()),
     );
     expect(await target.exists(), isFalse);
+  });
+
+  test('半截文件已经写满整包时，本地校验后直接落成正式文件，不再发 Range 请求', () async {
+    final List<int> payload = _payload(16 * 1024);
+    final _TestServer server = await _TestServer.start(payload);
+    addTearDown(server.stop);
+
+    final File target = File('${tmp.path}/app.apk');
+    final File partial = File('${target.path}.part');
+    await partial.writeAsBytes(payload);
+
+    await UpdateDownloader.download(
+      urls: <String>[server.url],
+      target: target,
+      expectedSize: payload.length,
+      sha256Hex: sha256.convert(payload).toString(),
+      onProgress: (_, _) {},
+      isCancelled: () => false,
+    );
+
+    expect(await target.readAsBytes(), payload);
+    expect(await partial.exists(), isFalse);
+    // 不再发 Range: bytes=N- 去撞服务端的 416
+    expect(server.seenRanges, isEmpty);
+  });
+
+  test('写满整包但校验对不上时，删掉重下而不是卡在 416', () async {
+    final List<int> payload = _payload(16 * 1024);
+    final _TestServer server = await _TestServer.start(payload);
+    addTearDown(server.stop);
+
+    final File target = File('${tmp.path}/app.apk');
+    final File partial = File('${target.path}.part');
+    await partial.writeAsBytes(
+      List<int>.generate(payload.length, (int i) => (i * 7 + 3) % 251),
+    );
+
+    await UpdateDownloader.download(
+      urls: <String>[server.url],
+      target: target,
+      expectedSize: payload.length,
+      sha256Hex: sha256.convert(payload).toString(),
+      onProgress: (_, _) {},
+      isCancelled: () => false,
+    );
+
+    expect(await target.readAsBytes(), payload);
+    expect(server.seenRanges.single, isNull);
+  });
+
+  test('续传请求被服务端回 416 时，删掉半截文件从头重下一次', () async {
+    final List<int> payload = _payload(16 * 1024);
+    final _TestServer server = await _TestServer.start(
+      payload,
+      rejectAllRanges: true,
+    );
+    addTearDown(server.stop);
+
+    final File target = File('${tmp.path}/app.apk');
+    await File('${target.path}.part').writeAsBytes(<int>[1, 2, 3]);
+
+    await UpdateDownloader.download(
+      urls: <String>[server.url],
+      target: target,
+      expectedSize: payload.length,
+      sha256Hex: sha256.convert(payload).toString(),
+      onProgress: (_, _) {},
+      isCancelled: () => false,
+    );
+
+    expect(await target.readAsBytes(), payload);
+    expect(await File('${target.path}.part').exists(), isFalse);
+    // 先带 Range 被 416 拒掉，再不带 Range 从头下一次
+    expect(server.seenRanges, <String?>['bytes=3-', null]);
   });
 
   test('第一个源能用就不碰第二个：清单顺序就是优先级', () async {

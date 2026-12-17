@@ -31,6 +31,20 @@ class UpdateDownloader {
     final File partial = File('${target.path}.part');
     Object? lastError;
 
+    // 上一次可能已经把整包写进 .part，只差校验和改名就被打断了（进程被杀等）。
+    // 这种「已下满」的半截文件再带 Range 去请求会被服务端回 416，
+    // 所以先本地收尾：校验通过直接落成正式文件，校验不过删掉重下。
+    if (expectedSize > 0 &&
+        await partial.exists() &&
+        await partial.length() == expectedSize) {
+      if (sha256Hex.isEmpty || await _matchesSha256(partial, sha256Hex)) {
+        if (await target.exists()) await target.delete();
+        await partial.rename(target.path);
+        return target;
+      }
+      await _deleteQuietly(partial);
+    }
+
     for (final String url in urls) {
       try {
         await _fetch(
@@ -71,6 +85,7 @@ class UpdateDownloader {
     required int expectedSize,
     required void Function(int received, int total) onProgress,
     required bool Function() isCancelled,
+    bool allowRange = true,
   }) async {
     final HttpClient client = HttpClient()
       ..connectionTimeout = const Duration(seconds: 15);
@@ -86,10 +101,31 @@ class UpdateDownloader {
       final HttpClientRequest request = await client.getUrl(Uri.parse(url));
       // 别让服务端压一遍再传：APK 已经是压缩包，压缩只会让续传的偏移量对不上
       request.headers.set(HttpHeaders.acceptEncodingHeader, 'identity');
-      if (received > 0) {
-        request.headers.set(HttpHeaders.rangeHeader, 'bytes=$received-');
+      final int rangeStart = allowRange ? received : 0;
+      if (rangeStart > 0) {
+        request.headers.set(HttpHeaders.rangeHeader, 'bytes=$rangeStart-');
       }
       final HttpClientResponse response = await request.close();
+
+      // 416：服务端认为 Range 越界（半截文件其实已经是完整文件，或来源不可信）。
+      // 把半截文件删掉，不发 Range 从头再试一次；否则每次重试都会卡在 416。
+      if (response.statusCode == HttpStatus.requestedRangeNotSatisfiable) {
+        await response.drain<void>();
+        client.close(force: true);
+        await _deleteQuietly(partial);
+        if (!allowRange || rangeStart == 0) {
+          throw UpdateDownloadException('HTTP ${response.statusCode}');
+        }
+        await _fetch(
+          partial: partial,
+          url: url,
+          expectedSize: expectedSize,
+          onProgress: onProgress,
+          isCancelled: isCancelled,
+          allowRange: false,
+        );
+        return;
+      }
 
       final bool resumed = response.statusCode == HttpStatus.partialContent;
       if (!resumed && response.statusCode != HttpStatus.ok) {
@@ -97,7 +133,7 @@ class UpdateDownloader {
         throw UpdateDownloadException('HTTP ${response.statusCode}');
       }
       if (!resumed) {
-        // 服务端不认 Range，只能从头写
+        // 服务端不认 Range（或这次本来就没带），只能从头写
         received = 0;
         out = await partial.open(mode: FileMode.write);
       } else {

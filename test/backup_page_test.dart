@@ -190,4 +190,37 @@ void main() {
     expect(local.writes.single, startsWith('lingkeji-backup-'));
     expect(find.textContaining('已备份到本机：lingkeji-backup-'), findsOneWidget);
   });
+
+  testWidgets('本机成功、云端失败时，概览里显示云端失败原因', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(1200, 3600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final _FakeAutoStore auto = _FakeAutoStore()
+      ..settings = const AutoBackupSettings(
+        localEnabled: true,
+        cloudEnabled: true,
+        localConsent: true,
+      )
+      ..status = const AutoBackupStatus(
+        lastErrorLocal: '',
+        lastErrorCloud: '服务器返回 500',
+      );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: BackupPage(
+          service: _FakeBackup(),
+          loadSettings: () async => const BackupSettings(),
+          loadAppVersion: () async => '1.0.0',
+          autoBackupStore: auto,
+          localStore: _FakeLocal(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('有去向失败：服务器返回 500'), findsOneWidget);
+    expect(find.text('有去向失败：'), findsNothing);
+  });
 }
