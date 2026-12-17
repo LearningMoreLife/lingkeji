@@ -26,6 +26,7 @@ class SettingsPage extends StatefulWidget {
     required this.catalog,
     required this.enabledPackIds,
     required this.onTogglePack,
+    required this.onSelectGuanyinEdition,
     this.store,
     this.tagSource,
     this.eventSource,
@@ -35,6 +36,7 @@ class SettingsPage extends StatefulWidget {
   final PackCatalog catalog;
   final Set<String> enabledPackIds;
   final Future<bool> Function(String packId, bool enabled) onTogglePack;
+  final Future<bool> Function(String editionId) onSelectGuanyinEdition;
   final RecordStore? store;
   final TagSource? tagSource;
   final EventSource? eventSource;
@@ -96,6 +98,104 @@ class _SettingsPageState extends State<SettingsPage> {
     }
     final bool saved = await widget.onTogglePack(pack.id, next);
     if (!saved && mounted) showSettingsSaveFailed(context);
+  }
+
+  Future<void> _chooseEdition(DivinationPack pack) async {
+    final String currentId = widget.catalog.editionIdOf(pack.id);
+    final String? picked = await showDialog<String>(
+      context: context,
+      builder: (BuildContext dialogContext) {
+        final ThemeData theme = Theme.of(dialogContext);
+        return AlertDialog(
+          title: const Text('选择课本版本'),
+          scrollable: true,
+          contentPadding: const EdgeInsets.fromLTRB(8, 12, 8, 0),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              for (final PackEdition edition in pack.editions)
+                ListTile(
+                  key: ValueKey<String>(
+                    'edition-option-${pack.id}-${edition.id}',
+                  ),
+                  leading: Icon(
+                    edition.id == currentId
+                        ? Icons.radio_button_checked
+                        : Icons.radio_button_unchecked,
+                    color: edition.id == currentId
+                        ? theme.colorScheme.primary
+                        : theme.colorScheme.onSurfaceVariant,
+                  ),
+                  title: Text(edition.label),
+                  subtitle: Text(edition.sourceLabel),
+                  onTap: () => Navigator.of(dialogContext).pop(edition.id),
+                ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                child: Text(
+                  '切换后只改变卦名、偈语、释卦词与卷首说明的用字，不影响已有记录和备份。',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                    height: 1.5,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          actions: <Widget>[
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('取消'),
+            ),
+          ],
+        );
+      },
+    );
+    if (picked == null || picked == currentId || !mounted) return;
+    final bool saved = await widget.onSelectGuanyinEdition(picked);
+    if (!saved && mounted) showSettingsSaveFailed(context);
+  }
+
+  Widget _editionRow(BuildContext context, DivinationPack pack) {
+    final ThemeData theme = Theme.of(context);
+    final ColorScheme colors = theme.colorScheme;
+    final PackEdition edition =
+        pack.editionById(widget.catalog.editionIdOf(pack.id));
+    return InkWell(
+      key: ValueKey<String>('edition-entry-${pack.id}'),
+      onTap: () => _chooseEdition(pack),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(60, 8, 12, 10),
+        child: Row(
+          children: <Widget>[
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                    '课本版本',
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    '当前：${edition.label}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Icon(Icons.chevron_right, size: 20, color: colors.onSurfaceVariant),
+          ],
+        ),
+      ),
+    );
   }
 
   Widget _sectionLabel(BuildContext context, String title,
@@ -257,6 +357,10 @@ class _SettingsPageState extends State<SettingsPage> {
                   for (int i = 0; i < packs.length; i++) ...<Widget>[
                     if (i > 0) _divider(context),
                     _packRow(context, packs[i]),
+                    if (packs[i].hasEditions) ...<Widget>[
+                      _divider(context),
+                      _editionRow(context, packs[i]),
+                    ],
                   ],
                 ],
               ),

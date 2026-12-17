@@ -1,6 +1,8 @@
 import 'package:lingkeji/data/backup_service.dart';
+import 'package:lingkeji/data/edition_settings.dart';
 import 'package:lingkeji/data/event_db.dart';
 import 'package:lingkeji/data/pack_settings.dart';
+import 'package:lingkeji/data/pack_registry.dart';
 import 'package:lingkeji/data/record_db.dart';
 import 'package:lingkeji/models/lesson_record.dart';
 import 'package:lingkeji/models/record_event.dart';
@@ -310,6 +312,29 @@ class FakePackSettings implements PackSettingsSource {
     saveCalls++;
     if (failSave) throw StateError('save failed');
     enabled = Set<String>.of(ids);
+  }
+}
+
+/// 内存底本选择：默认灵岩山寺流通版。
+class FakeEditionSettings implements EditionSettingsSource {
+  FakeEditionSettings([this.editionId = kGuanyinDefaultEditionId]);
+
+  String editionId;
+  bool failLoad = false;
+  bool failSave = false;
+  int saveCalls = 0;
+
+  @override
+  Future<String> loadGuanyinEditionId() async {
+    if (failLoad) throw StateError('load failed');
+    return normalizeGuanyinEditionId(editionId);
+  }
+
+  @override
+  Future<void> saveGuanyinEditionId(String editionId) async {
+    saveCalls++;
+    if (failSave) throw StateError('save failed');
+    this.editionId = normalizeGuanyinEditionId(editionId);
   }
 }
 

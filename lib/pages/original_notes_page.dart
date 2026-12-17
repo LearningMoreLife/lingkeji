@@ -4,7 +4,7 @@ import '../data/lesson_repository.dart';
 import '../models/lesson.dart';
 import '../widgets/app_card.dart';
 
-/// 原书说明：印光大师序、占卜铜钱制作及使用方法、法语、课偈、流通缘起。
+/// 原书说明：印光大师序（据石印流通本附录）、占卜铜钱制作、法语、课偈、流通缘起。
 class OriginalNotesPage extends StatelessWidget {
   const OriginalNotesPage({super.key, required this.repository});
 

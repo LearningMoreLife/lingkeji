@@ -28,6 +28,7 @@ class MainPage extends StatefulWidget {
     this.fileIo,
     this.clock,
     this.packSettings,
+    required this.onSelectGuanyinEdition,
   });
 
   final PackCatalog catalog;
@@ -37,6 +38,7 @@ class MainPage extends StatefulWidget {
   final BackupFileIo? fileIo;
   final DateTime Function()? clock;
   final PackSettingsSource? packSettings;
+  final Future<bool> Function(String editionId) onSelectGuanyinEdition;
 
   @override
   State<MainPage> createState() => _MainPageState();
@@ -144,6 +146,7 @@ class _MainPageState extends State<MainPage> with WidgetsBindingObserver {
             catalog: widget.catalog,
             enabledPackIds: _enabledPackIds,
             onTogglePack: _setPackEnabled,
+            onSelectGuanyinEdition: widget.onSelectGuanyinEdition,
             store: widget.store,
             tagSource: widget.tagSource,
             eventSource: widget.eventSource,

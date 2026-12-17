@@ -7,7 +7,7 @@ import '../models/lesson.dart';
 import 'pack_registry.dart';
 
 /// 兼容旧调用：观音灵课的随包资料路径。
-const String kLessonAssetPath = 'assets/data/guanyin_lingke.json';
+const String kLessonAssetPath = 'assets/data/guanyin_lingke_lingyan.json';
 const String kLessonEdition = 'guanyin_lingke_32';
 
 /// 一个内容包的本地资料：全部条目 + 可选的卷首说明（原书说明）。

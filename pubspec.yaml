@@ -70,7 +70,8 @@ flutter:
   uses-material-design: true
 
   assets:
-    - assets/data/guanyin_lingke.json
+    - assets/data/guanyin_lingke_lingyan.json
+    - assets/data/guanyin_lingke_huazang.json
     - assets/data/wenshu_gua.json
     - assets/data/guandi_lingqian.json
 

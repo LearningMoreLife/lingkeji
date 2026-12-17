@@ -4,22 +4,44 @@ const String kGuanyinPackId = 'guanyin';
 const String kWenshuPackId = 'wenshu';
 const String kGuandiPackId = 'guandi';
 
-/// 观音灵课：三十二课，五钱卦象。现有真实底本。
+const String kGuanyinLingyanEditionId = 'lingyan';
+const String kGuanyinHuazangEditionId = 'huazang';
+const String kGuanyinDefaultEditionId = kGuanyinLingyanEditionId;
+
+/// 观音灵课：灵岩山寺流通版（默认）。
+const PackEdition kGuanyinLingyanEdition = PackEdition(
+  id: kGuanyinLingyanEditionId,
+  label: '灵岩山寺流通版',
+  assetPath: 'assets/data/guanyin_lingke_lingyan.json',
+  sourceLabel: '灵岩山寺流通版《观世音菩萨感应灵课》',
+);
+
+/// 观音灵课：华藏净宗学会版（可切换）。
+const PackEdition kGuanyinHuazangEdition = PackEdition(
+  id: kGuanyinHuazangEditionId,
+  label: '华藏净宗学会版',
+  assetPath: 'assets/data/guanyin_lingke_huazang.json',
+  sourceLabel: '华藏净宗学会《观世音菩萨感应灵课》',
+);
+
+/// 观音灵课：三十二课，五钱卦象。默认灵岩山寺流通版，可切换华藏净宗学会版。
 const DivinationPack kGuanyinPack = DivinationPack(
   id: kGuanyinPackId,
   displayName: '观音灵课',
   glyph: '观',
   unit: '课',
   listLabel: '灵课',
-  assetPath: 'assets/data/guanyin_lingke.json',
+  assetPath: 'assets/data/guanyin_lingke_lingyan.json',
   edition: 'guanyin_lingke_32',
   inputType: PackInputType.fiveCoins,
   entryCount: 32,
   accentValue: 0xFF33636B,
-  sourceLabel: '华藏净宗学会《观世音菩萨感应灵课》',
+  sourceLabel: '灵岩山寺流通版《观世音菩萨感应灵课》',
   measurementLabel: '求课时间',
   searchHint: '搜索卦名、偈语、释卦词',
   methodLabel: '五钱卦象',
+  editions: <PackEdition>[kGuanyinLingyanEdition, kGuanyinHuazangEdition],
+  defaultEditionId: kGuanyinDefaultEditionId,
 );
 
 /// 文殊占筮法（文殊卦）：全知麦彭仁波切著、索达吉堪布译。

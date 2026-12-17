@@ -12,6 +12,29 @@ enum PackInputType {
   twoDice,
 }
 
+/// 同一课种下的一种底本（例如观音灵课的灵岩山寺流通版、华藏净宗学会版）。
+/// 各底本共用同一个课种 id、课号与卦象，只替换课文与底本说明。
+class PackEdition {
+  const PackEdition({
+    required this.id,
+    required this.label,
+    required this.assetPath,
+    required this.sourceLabel,
+  });
+
+  /// 写入 app_setting 的稳定标识，不要随意更改。
+  final String id;
+
+  /// 界面上展示的简短版本名，如「灵岩山寺流通版」。
+  final String label;
+
+  /// 随包数据文件。
+  final String assetPath;
+
+  /// 该底本的完整说明，显示在详情页底部。
+  final String sourceLabel;
+}
+
 /// 一个占卜内容包（课种）：观音灵课、文殊卦、关帝灵签……
 ///
 /// 界面结构与数据层完全共用，差异都收在这里：名称、印章字、称谓、
@@ -33,6 +56,8 @@ class DivinationPack {
     required this.measurementLabel,
     required this.searchHint,
     required this.methodLabel,
+    this.editions = const <PackEdition>[],
+    this.defaultEditionId = '',
   });
 
   /// 稳定标识，写入数据库 `pack_id`，不要随意更改。
@@ -78,6 +103,67 @@ class DivinationPack {
 
   /// 录入方式说明，如「五钱卦象」「按签号」。
   final String methodLabel;
+
+  /// 可切换的底本列表；没有多底本时为空。
+  final List<PackEdition> editions;
+
+  /// 未保存过选择时使用的默认底本 id。
+  final String defaultEditionId;
+
+  bool get hasEditions => editions.length > 1;
+
+  /// 把外部传入的版本 id 规范成可用的 id；缺失或未知值回退默认底本。
+  String resolveEditionId(String? id) {
+    if (!hasEditions) return '';
+    for (final PackEdition edition in editions) {
+      if (edition.id == id) return edition.id;
+    }
+    for (final PackEdition edition in editions) {
+      if (edition.id == defaultEditionId) return edition.id;
+    }
+    return editions.first.id;
+  }
+
+  /// 按 id 找底本；未知值回退默认底本，单底本课种回退自身 assetPath。
+  PackEdition editionById(String? id) {
+    final String resolved = resolveEditionId(id);
+    for (final PackEdition edition in editions) {
+      if (edition.id == resolved) return edition;
+    }
+    return PackEdition(
+      id: resolved,
+      label: '',
+      assetPath: assetPath,
+      sourceLabel: sourceLabel,
+    );
+  }
+
+  /// 返回套用指定底本后的课种：id 不变，只替换资源路径与底本说明。
+  DivinationPack withEdition(PackEdition variant) {
+    if (variant.assetPath == assetPath &&
+        variant.sourceLabel == sourceLabel) {
+      return this;
+    }
+    return DivinationPack(
+      id: id,
+      displayName: displayName,
+      glyph: glyph,
+      unit: unit,
+      listLabel: listLabel,
+      assetPath: variant.assetPath,
+      edition: edition,
+      inputType: inputType,
+      entryCount: entryCount,
+      accentValue: accentValue,
+      sample: sample,
+      sourceLabel: variant.sourceLabel,
+      measurementLabel: measurementLabel,
+      searchHint: searchHint,
+      methodLabel: methodLabel,
+      editions: editions,
+      defaultEditionId: defaultEditionId,
+    );
+  }
 
   bool get usesPattern => inputType == PackInputType.fiveCoins;
 

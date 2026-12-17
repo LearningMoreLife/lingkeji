@@ -1,20 +1,20 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lingkeji/app.dart';
 import 'package:lingkeji/data/data_revision.dart';
 import 'package:lingkeji/data/event_db.dart';
-import 'package:lingkeji/data/lesson_repository.dart';
 import 'package:lingkeji/data/pack_catalog.dart';
 import 'package:lingkeji/data/pack_registry.dart';
 import 'package:lingkeji/models/coin_pattern.dart';
-import 'package:lingkeji/models/divination_pack.dart';
 import 'package:lingkeji/models/lesson_record.dart';
 import 'package:lingkeji/models/record_event.dart';
 import 'package:lingkeji/models/record_tag.dart';
 import 'package:lingkeji/models/verification_status.dart';
 import 'package:lingkeji/widgets/coin_pattern_input.dart';
+import 'package:lingkeji/widgets/settings_widgets.dart';
 import 'package:lingkeji/widgets/verification_selector.dart';
 
 import 'support/fakes.dart';
@@ -22,14 +22,8 @@ import 'support/fakes.dart';
 void main() {
   late PackCatalog catalog;
 
-  setUpAll(() {
-    catalog = PackCatalog(<LessonRepository>[
-      for (final DivinationPack pack in kDivinationPacks)
-        LessonRepository.fromJsonString(
-          File(pack.assetPath).readAsStringSync(),
-          pack: pack,
-        ),
-    ]);
+  setUpAll(() async {
+    catalog = await PackCatalog.load(bundle: _FileAssetBundle());
   });
 
   Future<void> pumpApp(
@@ -39,6 +33,7 @@ void main() {
     EventSource? eventSource,
     FakeBackupFileIo? fileIo,
     FakePackSettings? packSettings,
+    FakeEditionSettings? editionSettings,
     PackCatalog? catalogOverride,
     DateTime Function()? clock,
   }) async {
@@ -55,6 +50,7 @@ void main() {
         fileIo: fileIo ?? FakeBackupFileIo(),
         clock: clock,
         packSettings: packSettings ?? FakePackSettings(),
+        editionSettings: editionSettings ?? FakeEditionSettings(),
       ),
     );
     await tester.pumpAndSettle();
@@ -989,4 +985,198 @@ void main() {
       expect(find.byKey(const ValueKey<String>('dice-match')), findsNothing);
     });
   });
+
+  group('观音灵课双底本', () {
+    testWidgets('默认使用灵岩山寺流通版，可在「我的」看到并打开版本选择', (
+      WidgetTester tester,
+    ) async {
+      final FakeEditionSettings editions = FakeEditionSettings();
+      await pumpApp(
+        tester,
+        store: InMemoryRecordStore(),
+        editionSettings: editions,
+      );
+      await tapNav(tester, '我的');
+      expect(find.byKey(const ValueKey<String>('edition-entry-guanyin')),
+          findsOneWidget);
+      expect(find.text('当前：灵岩山寺流通版'), findsOneWidget);
+
+      await tapKey(tester, 'edition-entry-guanyin');
+      expect(find.text('选择课本版本'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey<String>('edition-option-guanyin-lingyan')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey<String>('edition-option-guanyin-huazang')),
+        findsOneWidget,
+      );
+
+      // 直接取消：不改设置
+      await tester.tap(find.text('取消'));
+      await tester.pumpAndSettle();
+      expect(editions.saveCalls, 0);
+      expect(editions.editionId, kGuanyinLingyanEditionId);
+
+      // 默认底本下查阅第 11 课是灵岩山的「百逢卦」
+      await tapNav(tester, '查阅');
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('lesson-id-lookup')),
+        '11',
+      );
+      await tester.pumpAndSettle();
+      final Finder match = find.byKey(const ValueKey<String>('direct-match'));
+      expect(match, findsOneWidget);
+      expect(
+        find.descendant(of: match, matching: find.textContaining('百逢卦')),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('切换到华藏版后持久化并刷新查阅与详情底本说明', (
+      WidgetTester tester,
+    ) async {
+      final FakeEditionSettings editions = FakeEditionSettings();
+      await pumpApp(
+        tester,
+        store: InMemoryRecordStore(),
+        editionSettings: editions,
+      );
+      await tapNav(tester, '我的');
+      await tapKey(tester, 'edition-entry-guanyin');
+      await tapKey(tester, 'edition-option-guanyin-huazang');
+
+      expect(editions.saveCalls, 1);
+      expect(editions.editionId, kGuanyinHuazangEditionId);
+      expect(find.text('当前：华藏净宗学会版'), findsOneWidget);
+
+      await tapNav(tester, '查阅');
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('lesson-id-lookup')),
+        '11',
+      );
+      await tester.pumpAndSettle();
+      final Finder match = find.byKey(const ValueKey<String>('direct-match'));
+      expect(match, findsOneWidget);
+      expect(
+        find.descendant(of: match, matching: find.textContaining('百达卦')),
+        findsOneWidget,
+      );
+
+      await tapKey(tester, 'direct-match');
+      expect(find.text('底本：华藏净宗学会《观世音菩萨感应灵课》'), findsOneWidget);
+      tester.state<NavigatorState>(find.byType(Navigator).first).pop();
+      await tester.pumpAndSettle();
+
+      // 切回灵岩山版：设置保存并恢复灵岩文本
+      await tapNav(tester, '我的');
+      await tapKey(tester, 'edition-entry-guanyin');
+      await tapKey(tester, 'edition-option-guanyin-lingyan');
+      expect(editions.editionId, kGuanyinLingyanEditionId);
+      expect(find.text('当前：灵岩山寺流通版'), findsOneWidget);
+
+      await tapNav(tester, '查阅');
+      expect(
+        find.descendant(of: match, matching: find.textContaining('百逢卦')),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('切换底本不影响已有记录，记录按当前底本展示课文', (
+      WidgetTester tester,
+    ) async {
+      final InMemoryRecordStore store = InMemoryRecordStore(<LessonRecord>[
+        sampleRecord(id: 1, lessonId: 11, question: '测版本切换'),
+      ]);
+      final FakeEditionSettings editions = FakeEditionSettings();
+      await pumpApp(
+        tester,
+        store: store,
+        editionSettings: editions,
+      );
+      expect(find.textContaining('百逢卦'), findsOneWidget);
+
+      await tapNav(tester, '我的');
+      await tapKey(tester, 'edition-entry-guanyin');
+      await tapKey(tester, 'edition-option-guanyin-huazang');
+      await tapNav(tester, '记录');
+      expect(store.records.length, 1);
+      expect(store.records.single.packId, kGuanyinPackId);
+      expect(store.records.single.lessonId, 11);
+      expect(find.textContaining('百达卦'), findsOneWidget);
+      expect(find.textContaining('百逢卦'), findsNothing);
+
+      await tapKey(tester, 'record-1');
+      expect(find.text('百达卦'), findsWidgets);
+      expect(find.textContaining('此卦上和下睦，自然喜庆无忧。'), findsOneWidget);
+    });
+
+    testWidgets('启动时读取已保存的华藏版设置', (WidgetTester tester) async {
+      final FakeEditionSettings editions =
+          FakeEditionSettings(kGuanyinHuazangEditionId);
+      await pumpApp(
+        tester,
+        store: InMemoryRecordStore(),
+        editionSettings: editions,
+      );
+      await tapNav(tester, '我的');
+      expect(find.text('当前：华藏净宗学会版'), findsOneWidget);
+    });
+
+    testWidgets('保存底本选择失败时保持原版本并提示', (WidgetTester tester) async {
+      final FakeEditionSettings editions = FakeEditionSettings();
+      editions.failSave = true;
+      await pumpApp(
+        tester,
+        store: InMemoryRecordStore(),
+        editionSettings: editions,
+      );
+      await tapNav(tester, '我的');
+      await tapKey(tester, 'edition-entry-guanyin');
+      await tapKey(tester, 'edition-option-guanyin-huazang');
+      expect(find.text(kSettingsSaveFailedText), findsOneWidget);
+      expect(find.text('当前：灵岩山寺流通版'), findsOneWidget);
+      expect(editions.editionId, kGuanyinLingyanEditionId);
+    });
+
+    testWidgets('覆盖恢复换掉 app_setting 后立即套用备份里的底本选择', (
+      WidgetTester tester,
+    ) async {
+      final FakeEditionSettings editions = FakeEditionSettings();
+      await pumpApp(
+        tester,
+        store: InMemoryRecordStore(),
+        editionSettings: editions,
+      );
+      await tapNav(tester, '我的');
+      expect(find.text('当前：灵岩山寺流通版'), findsOneWidget);
+
+      // 模拟覆盖恢复：备份里保存的是华藏版，恢复后触发整库刷新
+      editions.editionId = kGuanyinHuazangEditionId;
+      bumpDataRevision();
+      await tester.pumpAndSettle();
+      expect(find.text('当前：华藏净宗学会版'), findsOneWidget);
+
+      await tapNav(tester, '查阅');
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('lesson-id-lookup')),
+        '11',
+      );
+      await tester.pumpAndSettle();
+      final Finder match = find.byKey(const ValueKey<String>('direct-match'));
+      expect(
+        find.descendant(of: match, matching: find.textContaining('百达卦')),
+        findsOneWidget,
+      );
+    });
+  });
+}
+
+/// 测试里直接从工程目录读 assets 文件，模拟 AssetBundle。
+class _FileAssetBundle extends CachingAssetBundle {
+  @override
+  Future<ByteData> load(String key) async {
+    final Uint8List bytes = await File(key).readAsBytes();
+    return ByteData.sublistView(bytes);
+  }
 }

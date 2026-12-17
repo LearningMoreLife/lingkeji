@@ -2,15 +2,28 @@ import 'package:flutter/material.dart';
 
 import 'app.dart';
 import 'data/auto_backup_lifecycle.dart';
+import 'data/edition_settings.dart';
 import 'data/pack_catalog.dart';
+import 'data/pack_registry.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   try {
-    final PackCatalog catalog = await PackCatalog.load();
+    String editionId = kGuanyinDefaultEditionId;
+    try {
+      editionId = await const AppEditionSettings().loadGuanyinEditionId();
+    } catch (error) {
+      debugPrint('读取观音灵课底本失败，使用默认版本：$error');
+    }
+    final PackCatalog catalog = await PackCatalog.load(
+      editionIds: <String, String>{kGuanyinPackId: editionId},
+    );
     // 自动备份只跟着 App 走：冷启动后检查一次，退到后台再检查一次。
     AutoBackupLifecycle.instance.install();
-    runApp(LingkeApp(catalog: catalog));
+    runApp(LingkeApp(
+      catalog: catalog,
+      editionSettings: const AppEditionSettings(),
+    ));
   } catch (error) {
     debugPrint('加载内容资料失败：$error');
     runApp(const _DataErrorApp());

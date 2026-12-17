@@ -8,7 +8,8 @@ void main() {
   late LessonRepository repository;
 
   setUpAll(() {
-    final String source = File('assets/data/guanyin_lingke.json').readAsStringSync();
+    final String source = File('assets/data/guanyin_lingke_lingyan.json')
+        .readAsStringSync();
     repository = LessonRepository.fromJsonString(source);
   });
 
@@ -62,7 +63,7 @@ void main() {
       (8, '10100', '得助卦'),
       (9, '10010', '获安卦'),
       (10, '10001', '随心卦'),
-      (11, '01100', '百达卦'),
+      (11, '01100', '百逢卦'),
       (12, '01010', '安吉卦'),
       (13, '01001', '举进卦'),
       (14, '00110', '安静卦'),
@@ -99,6 +100,33 @@ void main() {
     expect(lesson.name, '至喜卦');
     expect(lesson.grade, '中上');
     expect(lesson.pattern, '11100');
+  });
+
+  test('按灵岩山寺流通版校正的文本', () {
+    expect(repository.byId(2)!.explanation[1], '病人疴瘥离床席。凡事经营有理。');
+    expect(repository.byId(3)!.verse[2], '喜逢戊巳日');
+    expect(repository.byId(7)!.explanation[0], '此卦求财随意。所干宜用庚申。');
+    expect(repository.byId(8)!.verse[0], '所干蒙天祐');
+    expect(repository.byId(8)!.explanation[2], '炉内明焚香火。空中暗助神只。');
+    expect(repository.byId(11)!.name, '百逢卦');
+    expect(repository.byId(16)!.explanation[0], '此卦丙已无战。自然百事安康。');
+    expect(repository.byId(17)!.explanation[2], '君子时乖运拙。小人得逞偻㑩。');
+    expect(repository.byId(18)!.verse[2], '婚姻返成害');
+    expect(repository.byId(18)!.explanation[2], '口舌切须谨慎。利名莫苦贪求。');
+    expect(repository.byId(22)!.explanation[3], '炉香蒸处紫烟生。眷属安然吉庆。');
+    expect(repository.byId(26)!.explanation[3], '是非口舌尽消镕。祸去福来远永。');
+    expect(repository.byId(30)!.explanation[3], '宁看锦色耀重添。官禄增崇荣显。');
+    expect(repository.byId(32)!.verse[2], '如屈石窑内');
+
+    final OriginalNote method =
+        repository.frontMatter.firstWhere((OriginalNote n) => n.id == 'method');
+    expect(method.title, '观音灵感课占卜铜钱制作');
+    expect(method.paragraphs[0], contains('（说明：后文有仪轨，原版这里的使用方法删除）'));
+    expect(method.paragraphs[1], contains('（说明：后文有仪轨，原版这里的使用方法删除）'));
+    final OriginalNote verseNote =
+        repository.frontMatter.firstWhere((OriginalNote n) => n.id == 'verse');
+    expect(verseNote.paragraphs[0], contains('缘汝能辨'));
+    expect(verseNote.paragraphs.last, startsWith('志心念七遍'));
   });
 
   test('课号直查与关键词搜索', () {
