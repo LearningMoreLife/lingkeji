@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../data/event_db.dart';
 import '../data/pack_catalog.dart';
@@ -11,7 +12,10 @@ import '../models/lesson_record.dart';
 import '../models/record_event.dart';
 import '../models/record_tag.dart';
 import '../models/verification_status.dart';
+import '../share/image_saver.dart';
+import '../share/record_share.dart';
 import '../utils/date_time_format.dart';
+import '../widgets/action_sheet.dart';
 import '../widgets/app_card.dart';
 import '../widgets/coin_pattern_display.dart';
 import '../widgets/lesson_content.dart';
@@ -139,6 +143,244 @@ class _RecordDetailPageState extends State<RecordDetailPage> {
     }
   }
 
+  /// 分享这条记录：先选发文字、发图片，还是只存进相册。
+  Future<void> _shareRecord() async {
+    // 面板里的「事件」选项需要知道事件名；刚进详情就点分享时先补读一次。
+    if (_record.eventId != null) {
+      await _loadEventName();
+    }
+    if (!mounted) return;
+    final _ShareSelection? selection =
+        await showActionSheet<_ShareSelection>(context, _buildShareSheet);
+    if (selection == null || !mounted) return;
+    switch (selection.action) {
+      case _ShareAction.image:
+        await _shareImage(selection);
+      case _ShareAction.save:
+        await _saveImage(selection);
+      case _ShareAction.text:
+        await _shareText(selection);
+      case _ShareAction.copy:
+        await _copyShareText(selection);
+    }
+  }
+
+  String _eventForShare(bool showEvent) {
+    if (!showEvent) return '';
+    final String name = _eventName?.trim() ?? '';
+    return name == '无事件' ? '' : name;
+  }
+
+  Widget _buildShareSheet(BuildContext sheetContext) {
+    final bool hasEvent = (_eventName?.trim() ?? '').isNotEmpty &&
+        _eventName!.trim() != '无事件';
+    final bool hasTags = _record.tags.isNotEmpty;
+    final bool hasNote = _record.note.trim().isNotEmpty;
+    // 有内容默认带上；没有内容时选项置灰。
+    bool showEvent = hasEvent;
+    bool showTags = hasTags;
+    bool showNote = hasNote;
+
+    Widget optionChip({
+      required String key,
+      required String label,
+      required bool selected,
+      required bool enabled,
+      required ValueChanged<bool> onSelected,
+    }) {
+      return FilterChip(
+        key: ValueKey<String>(key),
+        label: Text(label),
+        selected: selected,
+        onSelected: enabled ? onSelected : null,
+      );
+    }
+
+    _ShareSelection selection(_ShareAction action) => _ShareSelection(
+          action: action,
+          showEvent: showEvent,
+          showTags: showTags,
+          showNote: showNote,
+        );
+
+    return StatefulBuilder(
+      builder: (BuildContext context, StateSetter setSheetState) {
+        return ActionSheet(
+          title: '分享这条记录',
+          hint: '所问事项、时间和求问结果固定带上；下面可以选事件、标签和备注。',
+          body: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text(
+                '包含内容',
+                style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+              ),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: <Widget>[
+                  optionChip(
+                    key: 'record-share-show-event',
+                    label: '事件',
+                    selected: showEvent,
+                    enabled: hasEvent,
+                    onSelected: (bool value) =>
+                        setSheetState(() => showEvent = value),
+                  ),
+                  optionChip(
+                    key: 'record-share-show-tags',
+                    label: '标签',
+                    selected: showTags,
+                    enabled: hasTags,
+                    onSelected: (bool value) =>
+                        setSheetState(() => showTags = value),
+                  ),
+                  optionChip(
+                    key: 'record-share-show-note',
+                    label: '备注',
+                    selected: showNote,
+                    enabled: hasNote,
+                    onSelected: (bool value) =>
+                        setSheetState(() => showNote = value),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          actions: <Widget>[
+            ListTile(
+              key: const ValueKey<String>('record-share-image'),
+              leading: const Icon(Icons.image_outlined),
+              title: const Text('分享为图片'),
+              subtitle: const Text('一张灵课卡片，适合发聊天和朋友圈'),
+              onTap: () =>
+                  Navigator.pop(sheetContext, selection(_ShareAction.image)),
+            ),
+            ListTile(
+              key: const ValueKey<String>('record-save-image'),
+              leading: const Icon(Icons.save_alt),
+              title: const Text('保存图片到相册'),
+              subtitle: const Text('只存进本机图库，不发给别人'),
+              onTap: () =>
+                  Navigator.pop(sheetContext, selection(_ShareAction.save)),
+            ),
+            ListTile(
+              key: const ValueKey<String>('record-share-text'),
+              leading: const Icon(Icons.article_outlined),
+              title: const Text('分享为纯文本'),
+              subtitle: const Text('通过系统分享发给别人'),
+              onTap: () =>
+                  Navigator.pop(sheetContext, selection(_ShareAction.text)),
+            ),
+            ListTile(
+              key: const ValueKey<String>('record-share-copy'),
+              leading: const Icon(Icons.copy_all_outlined),
+              title: const Text('复制文字'),
+              subtitle: const Text('直接粘贴到聊天、笔记里'),
+              onTap: () =>
+                  Navigator.pop(sheetContext, selection(_ShareAction.copy)),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Future<void> _shareText(_ShareSelection selection) async {
+    try {
+      final DivinationPack pack = widget.catalog.packOf(_record.packId);
+      await RecordShare.shareText(
+        _record,
+        pack: pack,
+        lesson: widget.catalog.lesson(_record.packId, _record.lessonId),
+        eventName: _eventForShare(selection.showEvent),
+        includeTags: selection.showTags,
+        includeNote: selection.showNote,
+      );
+    } catch (e) {
+      debugPrint('分享记录文字失败：$e');
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('分享失败，请稍后重试')),
+      );
+    }
+  }
+
+  Future<void> _shareImage(_ShareSelection selection) async {
+    try {
+      final DivinationPack pack = widget.catalog.packOf(_record.packId);
+      await RecordShare.shareImage(
+        _record,
+        pack: pack,
+        lesson: widget.catalog.lesson(_record.packId, _record.lessonId),
+        eventName: _eventForShare(selection.showEvent),
+        includeTags: selection.showTags,
+        includeNote: selection.showNote,
+      );
+    } catch (e) {
+      debugPrint('分享记录图片失败：$e');
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('生成图片失败，请稍后重试')),
+      );
+    }
+  }
+
+  Future<void> _saveImage(_ShareSelection selection) async {
+    try {
+      final DivinationPack pack = widget.catalog.packOf(_record.packId);
+      await RecordShare.saveImage(
+        _record,
+        pack: pack,
+        lesson: widget.catalog.lesson(_record.packId, _record.lessonId),
+        eventName: _eventForShare(selection.showEvent),
+        includeTags: selection.showTags,
+        includeNote: selection.showNote,
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('已保存到相册')),
+      );
+    } catch (e) {
+      debugPrint('保存记录图片失败：$e');
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(ImageSaver.describeError(e))),
+      );
+    }
+  }
+
+  Future<void> _copyShareText(_ShareSelection selection) async {
+    try {
+      final DivinationPack pack = widget.catalog.packOf(_record.packId);
+      await Clipboard.setData(
+        ClipboardData(
+          text: RecordShare.buildText(
+            _record,
+            pack: pack,
+            lesson: widget.catalog.lesson(_record.packId, _record.lessonId),
+            eventName: _eventForShare(selection.showEvent),
+            includeTags: selection.showTags,
+            includeNote: selection.showNote,
+          ),
+        ),
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('已复制灵课记录')),
+      );
+    } catch (e) {
+      debugPrint('复制记录文字失败：$e');
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('复制失败，请稍后重试')),
+      );
+    }
+  }
+
   Future<void> _delete() async {
     final bool? confirmed = await showDialog<bool>(
       context: context,
@@ -258,6 +500,12 @@ class _RecordDetailPageState extends State<RecordDetailPage> {
       appBar: AppBar(
         title: const Text('记录详情'),
         actions: <Widget>[
+          IconButton(
+            key: const ValueKey<String>('record-share'),
+            tooltip: '分享记录',
+            onPressed: _shareRecord,
+            icon: const Icon(Icons.share_outlined),
+          ),
           IconButton(
             key: const ValueKey<String>('edit-record'),
             tooltip: '编辑',
@@ -402,4 +650,20 @@ class _RecordDetailPageState extends State<RecordDetailPage> {
       ),
     );
   }
+}
+
+enum _ShareAction { image, save, text, copy }
+
+class _ShareSelection {
+  const _ShareSelection({
+    required this.action,
+    required this.showEvent,
+    required this.showTags,
+    required this.showNote,
+  });
+
+  final _ShareAction action;
+  final bool showEvent;
+  final bool showTags;
+  final bool showNote;
 }

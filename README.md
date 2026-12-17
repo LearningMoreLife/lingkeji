@@ -16,6 +16,7 @@
 - **灵课查阅**：按课号顺序浏览三十二课、课号精确查询、卦名 / 偈语 / 释卦词关键词搜索、五钱卦象反查、完整课文展示；只读，不产生个人记录。顶部「原书说明」收录石印流通序（据石印流通本附录）、占卜铜钱制作、印光大师法语、三十二感应课偈、制版流通缘起。
 - **应验状态**：应验（0）/ 待验证（1，默认）/ 不应验（2），编码固定不依赖枚举顺序。
 - **事件与标签**：一条记录可以归属一个事件、挂多个标签。编辑页选择已有或现场新建；列表按事件和标签（并集）筛选，事件项带条数；长按进入多选，批量归属事件、批量加/去标签；设置页「事件管理」支持新建、编辑、归档、删除（删除事件不删记录）。
+- **分享记录**：详情页右上角「分享记录」可选择分享为图片（1080 宽浅色记录卡片）、保存图片到相册、分享为纯文本或复制文字，可勾选是否带上事件、标签和备注；多选记录后点「分享」可按时间正序/倒序生成汇总长图或保存到相册（不含备注）。图片存进相册「灵课记」文件夹，内容过长或条数过多时自动截断并提示。
 - **整份备份与恢复**：设置 → 备份与恢复。
   - 手动备份：写进 `Download/灵课记备份`，或通过系统分享面板存到其他位置。
   - 备份内容：记录、标签、事件、设置（WebDAV 密码、自动备份与更新状态只留在本机，不写入备份）。
@@ -59,6 +60,7 @@ lib/
                event_picker.dart, progress_dialog.dart, action_sheet.dart,
                inline_error_banner.dart, settings_widgets.dart,
                app_card.dart, lesson_preview_card.dart
+  share/       share_image_style.dart, image_saver.dart, record_share.dart
   utils/       date_time_format.dart
 assets/data/guanyin_lingke_lingyan.json, guanyin_lingke_huazang.json,
               wenshu_gua.json, guandi_lingqian.json

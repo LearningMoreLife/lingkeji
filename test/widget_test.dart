@@ -1170,6 +1170,189 @@ void main() {
       );
     });
   });
+
+  group('记录分享', () {
+    testWidgets('详情页分享入口打开面板，复制文字可勾选事件、标签和备注', (
+      WidgetTester tester,
+    ) async {
+      final InMemoryRecordStore store = InMemoryRecordStore(<LessonRecord>[
+        sampleRecord(
+          id: 1,
+          lessonId: 20,
+          question: '最近的工作变动能否顺利？',
+          verification: VerificationStatus.fulfilled,
+          note: '有一点焦虑，等下周再看。',
+          eventId: 1,
+          tags: const <RecordTag>[
+            RecordTag(id: 1, name: '工作'),
+            RecordTag(id: 2, name: '焦虑'),
+          ],
+        ),
+      ]);
+      final InMemoryTagSource tags = InMemoryTagSource(
+        const <RecordTag>[
+          RecordTag(id: 1, name: '工作'),
+          RecordTag(id: 2, name: '焦虑'),
+        ],
+      );
+      final InMemoryEventSource events =
+          InMemoryEventSource.withEvents(store, <RecordEvent>[
+        RecordEvent(id: 1, name: '换工作', createdAt: DateTime(2026, 12, 1)),
+      ]);
+      String? copied;
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (MethodCall call) async {
+          if (call.method == 'Clipboard.setData') {
+            copied = (call.arguments as Map<dynamic, dynamic>)['text'] as String;
+          }
+          return null;
+        },
+      );
+      addTearDown(() => tester.binding.defaultBinaryMessenger
+          .setMockMethodCallHandler(SystemChannels.platform, null));
+
+      await pumpApp(
+        tester,
+        store: store,
+        tagSource: tags,
+        eventSource: events,
+      );
+      await tapKey(tester, 'record-1');
+      expect(find.byTooltip('分享记录'), findsOneWidget);
+
+      await tapKey(tester, 'record-share');
+      expect(find.text('分享这条记录'), findsOneWidget);
+      expect(find.text('分享为图片'), findsOneWidget);
+      expect(find.text('保存图片到相册'), findsOneWidget);
+      expect(find.text('分享为纯文本'), findsOneWidget);
+      expect(find.text('复制文字'), findsOneWidget);
+      for (final String key in <String>[
+        'record-share-show-event',
+        'record-share-show-tags',
+        'record-share-show-note',
+      ]) {
+        expect(find.byKey(ValueKey<String>(key)), findsOneWidget);
+      }
+
+      await tapKey(tester, 'record-share-copy');
+      expect(copied, contains('所问事项：最近的工作变动能否顺利？'));
+      expect(copied, contains('课目：第二十课 · 得禄卦'));
+      expect(copied, contains('应验：应验'));
+      expect(copied, contains('事件：换工作'));
+      expect(copied, contains('标签：工作、焦虑'));
+      expect(copied, contains('备注：有一点焦虑，等下周再看。'));
+      expect(find.text('已复制灵课记录'), findsOneWidget);
+
+      // 关掉三项后复制：事件、标签和备注都不再出现
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      await tapKey(tester, 'record-share');
+      for (final String key in <String>[
+        'record-share-show-event',
+        'record-share-show-tags',
+        'record-share-show-note',
+      ]) {
+        await tapKey(tester, key);
+      }
+      await tester.ensureVisible(
+        find.byKey(const ValueKey<String>('record-share-copy')),
+      );
+      await tester.pumpAndSettle();
+      await tapKey(tester, 'record-share-copy');
+      expect(copied, isNot(contains('事件：')));
+      expect(copied, isNot(contains('标签：')));
+      expect(copied, isNot(contains('备注：')));
+      expect(copied, contains('所问事项：最近的工作变动能否顺利？'));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('没有事件、标签和备注时分享面板对应选项置灰', (
+      WidgetTester tester,
+    ) async {
+      final InMemoryRecordStore store = InMemoryRecordStore(<LessonRecord>[
+        sampleRecord(id: 1, question: '空白元数据'),
+      ]);
+      await pumpApp(tester, store: store);
+      await tapKey(tester, 'record-1');
+      await tapKey(tester, 'record-share');
+
+      for (final String key in <String>[
+        'record-share-show-event',
+        'record-share-show-tags',
+        'record-share-show-note',
+      ]) {
+        final FilterChip chip =
+            tester.widget<FilterChip>(find.byKey(ValueKey<String>(key)));
+        expect(chip.onSelected, isNull);
+        expect(chip.selected, isFalse);
+      }
+    });
+
+    testWidgets('多选分享面板统计所选条数，可切换顺序和包含内容', (
+      WidgetTester tester,
+    ) async {
+      final InMemoryRecordStore store = InMemoryRecordStore(<LessonRecord>[
+        sampleRecord(
+          id: 1,
+          question: '甲',
+          eventId: 1,
+          tags: const <RecordTag>[RecordTag(id: 1, name: '工作')],
+        ),
+        sampleRecord(
+          id: 2,
+          question: '乙',
+          divinedAt: DateTime(2026, 12, 14),
+        ),
+      ]);
+      final InMemoryTagSource tags =
+          InMemoryTagSource(const <RecordTag>[RecordTag(id: 1, name: '工作')]);
+      final InMemoryEventSource events =
+          InMemoryEventSource.withEvents(store, <RecordEvent>[
+        RecordEvent(id: 1, name: '换工作', createdAt: DateTime(2026, 12, 1)),
+      ]);
+      await pumpApp(
+        tester,
+        store: store,
+        tagSource: tags,
+        eventSource: events,
+      );
+
+      await tester.longPress(find.byKey(const ValueKey<String>('record-1')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey<String>('record-2')));
+      await tester.pumpAndSettle();
+      await tapKey(tester, 'batch-share');
+
+      expect(find.text('分享所选记录'), findsOneWidget);
+      expect(find.text('共 2 条'), findsOneWidget);
+      expect(find.text('时间正序'), findsOneWidget);
+      expect(find.text('时间倒序'), findsOneWidget);
+      expect(find.text('分享为图片'), findsOneWidget);
+      expect(find.text('保存图片到相册'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey<String>('record-selection-share-image')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey<String>('record-selection-save-image')),
+        findsOneWidget,
+      );
+
+      // 事件和标签默认带上，可以取消
+      final Finder eventChip =
+          find.byKey(const ValueKey<String>('record-selection-show-event'));
+      final Finder tagChip =
+          find.byKey(const ValueKey<String>('record-selection-show-tags'));
+      expect(tester.widget<FilterChip>(eventChip).selected, isTrue);
+      expect(tester.widget<FilterChip>(tagChip).selected, isTrue);
+      await tapKey(tester, 'record-selection-show-event');
+      await tapKey(tester, 'record-selection-show-tags');
+      expect(tester.widget<FilterChip>(eventChip).selected, isFalse);
+      expect(tester.widget<FilterChip>(tagChip).selected, isFalse);
+      expect(tester.takeException(), isNull);
+    });
+  });
 }
 
 /// 测试里直接从工程目录读 assets 文件，模拟 AssetBundle。

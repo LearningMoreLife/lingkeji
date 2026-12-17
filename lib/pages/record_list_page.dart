@@ -10,6 +10,9 @@ import '../models/lesson_record.dart';
 import '../models/record_event.dart';
 import '../models/record_tag.dart';
 import '../models/verification_status.dart';
+import '../share/image_saver.dart';
+import '../share/record_share.dart';
+import '../widgets/action_sheet.dart';
 import '../widgets/app_card.dart';
 import '../widgets/event_picker.dart';
 import '../widgets/pack_badge.dart';
@@ -493,6 +496,199 @@ class _RecordListPageState extends State<RecordListPage> {
     }
   }
 
+  /// 多选：把选中的记录排成汇总长图分享或存入相册。
+  Future<void> _shareSelected() async {
+    if (_busy) return;
+    final List<int> ids = _selectedIds.toList();
+    final List<LessonRecord> targets = _records
+        .where((LessonRecord record) =>
+            record.id != null && ids.contains(record.id))
+        .toList();
+    if (targets.isEmpty) return;
+
+    RecordShareOrder order = RecordShareOrder.ascending;
+    bool includeEvent = targets.any((LessonRecord record) => record.eventId != null);
+    bool includeTags = targets.any((LessonRecord record) => record.tags.isNotEmpty);
+
+    final _SelectedShareChoice? choice =
+        await showActionSheet<_SelectedShareChoice>(
+      context,
+      (BuildContext sheetContext) => StatefulBuilder(
+        builder: (BuildContext context, StateSetter setSheetState) {
+          final ThemeData theme = Theme.of(context);
+          return ActionSheet(
+            title: '分享所选记录',
+            detail: '共 ${targets.length} 条',
+            hint: '选中的记录会按下面顺序排成一张长图，不含备注。',
+            body: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text('排列顺序', style: theme.textTheme.bodyMedium),
+                const SizedBox(height: 6),
+                SizedBox(
+                  width: double.infinity,
+                  child: SegmentedButton<RecordShareOrder>(
+                    segments: const <ButtonSegment<RecordShareOrder>>[
+                      ButtonSegment<RecordShareOrder>(
+                        value: RecordShareOrder.ascending,
+                        label: Text('时间正序'),
+                      ),
+                      ButtonSegment<RecordShareOrder>(
+                        value: RecordShareOrder.descending,
+                        label: Text('时间倒序'),
+                      ),
+                    ],
+                    selected: <RecordShareOrder>{order},
+                    showSelectedIcon: false,
+                    onSelectionChanged: (Set<RecordShareOrder> selection) {
+                      if (selection.isNotEmpty) {
+                        setSheetState(() => order = selection.first);
+                      }
+                    },
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  '包含内容',
+                  style: theme.textTheme.labelMedium?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: <Widget>[
+                    FilterChip(
+                      key: const ValueKey<String>('record-selection-show-event'),
+                      label: const Text('事件'),
+                      selected: includeEvent,
+                      onSelected: targets.any((LessonRecord record) =>
+                              record.eventId != null)
+                          ? (bool value) =>
+                              setSheetState(() => includeEvent = value)
+                          : null,
+                    ),
+                    FilterChip(
+                      key: const ValueKey<String>('record-selection-show-tags'),
+                      label: const Text('标签'),
+                      selected: includeTags,
+                      onSelected: targets.any((LessonRecord record) =>
+                              record.tags.isNotEmpty)
+                          ? (bool value) =>
+                              setSheetState(() => includeTags = value)
+                          : null,
+                    ),
+                  ],
+                ),
+              ],
+            ),
+            actions: <Widget>[
+              ListTile(
+                key: const ValueKey<String>('record-selection-share-image'),
+                leading: const Icon(Icons.image_outlined),
+                title: const Text('分享为图片'),
+                subtitle: const Text('按上面选的顺序排成一张长图，不含备注'),
+                onTap: () => Navigator.pop(
+                  sheetContext,
+                  _SelectedShareChoice(
+                    save: false,
+                    order: order,
+                    includeEvent: includeEvent,
+                    includeTags: includeTags,
+                  ),
+                ),
+              ),
+              ListTile(
+                key: const ValueKey<String>('record-selection-save-image'),
+                leading: const Icon(Icons.save_alt),
+                title: const Text('保存图片到相册'),
+                subtitle: const Text('只存进本机图库，不发给别人'),
+                onTap: () => Navigator.pop(
+                  sheetContext,
+                  _SelectedShareChoice(
+                    save: true,
+                    order: order,
+                    includeEvent: includeEvent,
+                    includeTags: includeTags,
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    if (choice == null || !mounted) return;
+    if (choice.save) {
+      await _saveSelectedImage(
+        targets,
+        order: choice.order,
+        includeEvent: choice.includeEvent,
+        includeTags: choice.includeTags,
+      );
+    } else {
+      await _shareSelectedImage(
+        targets,
+        order: choice.order,
+        includeEvent: choice.includeEvent,
+        includeTags: choice.includeTags,
+      );
+    }
+  }
+
+  Future<void> _shareSelectedImage(
+    List<LessonRecord> targets, {
+    required RecordShareOrder order,
+    required bool includeEvent,
+    required bool includeTags,
+  }) async {
+    try {
+      await RecordShare.shareListImage(
+        targets,
+        catalog: widget.catalog,
+        eventNames: includeEvent ? _eventNames : const <int, String>{},
+        order: order,
+        includeTags: includeTags,
+        includeEvent: includeEvent,
+      );
+    } catch (e) {
+      debugPrint('分享所选记录图片失败：$e');
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('生成图片失败，请稍后重试')),
+      );
+    }
+  }
+
+  Future<void> _saveSelectedImage(
+    List<LessonRecord> targets, {
+    required RecordShareOrder order,
+    required bool includeEvent,
+    required bool includeTags,
+  }) async {
+    try {
+      await RecordShare.saveListImage(
+        targets,
+        catalog: widget.catalog,
+        eventNames: includeEvent ? _eventNames : const <int, String>{},
+        order: order,
+        includeTags: includeTags,
+        includeEvent: includeEvent,
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('已保存到相册')),
+      );
+    } catch (e) {
+      debugPrint('保存所选记录图片失败：$e');
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(ImageSaver.describeError(e))),
+      );
+    }
+  }
+
   Widget _refreshableEmpty(Widget child) {
     return LayoutBuilder(
       builder: (BuildContext context, BoxConstraints constraints) {
@@ -788,34 +984,35 @@ class _RecordListPageState extends State<RecordListPage> {
         top: false,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-          child: Row(
+          child: Wrap(
+            alignment: WrapAlignment.spaceEvenly,
             children: <Widget>[
-              Expanded(
-                child: TextButton.icon(
-                  key: const ValueKey<String>('batch-event'),
-                  onPressed: _busy ? null : _assignEvent,
-                  icon: const Icon(Icons.event_outlined, size: 19),
-                  label: const Text('归属事件'),
-                ),
+              TextButton.icon(
+                key: const ValueKey<String>('batch-event'),
+                onPressed: _busy ? null : _assignEvent,
+                icon: const Icon(Icons.event_outlined, size: 19),
+                label: const Text('归属事件'),
               ),
-              Expanded(
-                child: TextButton.icon(
-                  key: const ValueKey<String>('batch-tags'),
-                  onPressed: _busy ? null : _assignTags,
-                  icon: const Icon(Icons.label_outline, size: 19),
-                  label: const Text('标签'),
-                ),
+              TextButton.icon(
+                key: const ValueKey<String>('batch-tags'),
+                onPressed: _busy ? null : _assignTags,
+                icon: const Icon(Icons.label_outline, size: 19),
+                label: const Text('标签'),
               ),
-              Expanded(
-                child: TextButton.icon(
-                  key: const ValueKey<String>('batch-delete'),
-                  onPressed: _busy ? null : _deleteSelected,
-                  style: TextButton.styleFrom(
-                    foregroundColor: theme.colorScheme.error,
-                  ),
-                  icon: const Icon(Icons.delete_outline, size: 19),
-                  label: const Text('删除'),
+              TextButton.icon(
+                key: const ValueKey<String>('batch-share'),
+                onPressed: _busy ? null : _shareSelected,
+                icon: const Icon(Icons.ios_share, size: 19),
+                label: const Text('分享'),
+              ),
+              TextButton.icon(
+                key: const ValueKey<String>('batch-delete'),
+                onPressed: _busy ? null : _deleteSelected,
+                style: TextButton.styleFrom(
+                  foregroundColor: theme.colorScheme.error,
                 ),
+                icon: const Icon(Icons.delete_outline, size: 19),
+                label: const Text('删除'),
               ),
             ],
           ),
@@ -928,4 +1125,18 @@ class _RecordListPageState extends State<RecordListPage> {
       backgroundColor: theme.colorScheme.surface,
     );
   }
+}
+
+class _SelectedShareChoice {
+  const _SelectedShareChoice({
+    required this.save,
+    required this.order,
+    required this.includeEvent,
+    required this.includeTags,
+  });
+
+  final bool save;
+  final RecordShareOrder order;
+  final bool includeEvent;
+  final bool includeTags;
 }
