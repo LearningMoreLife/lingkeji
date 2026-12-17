@@ -402,6 +402,108 @@ void main() {
       expect(find.text('记录详情'), findsOneWidget);
       expect(store.records.single.note, '原备注');
     });
+
+    testWidgets('记一课右上角「课偈」打开课偈抽屉，关闭后已填内容仍在', (
+      WidgetTester tester,
+    ) async {
+      final InMemoryRecordStore store = InMemoryRecordStore();
+      await pumpApp(tester, store: store);
+      await tapKey(tester, 'add-record');
+      expect(find.byKey(const ValueKey<String>('kejie-entry')), findsOneWidget);
+
+      // 先填一部分内容，验证开合抽屉不影响表单
+      final Finder question =
+          find.byKey(const ValueKey<String>('question-input'));
+      await tester.ensureVisible(question);
+      await tester.pumpAndSettle();
+      await tester.enterText(question, '这次面试能否顺利？');
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const ValueKey<String>('kejie-entry')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey<String>('kejie-sheet')), findsOneWidget);
+      expect(find.text('观世音菩萨三十二感应课偈'), findsOneWidget);
+      expect(find.text('紫金化身千百亿'), findsOneWidget);
+      expect(find.text('白衣妙相三十二'), findsOneWidget);
+      expect(find.text('稽首圆通自在尊'), findsOneWidget);
+      expect(find.text('沙界咸称大悲主'), findsOneWidget);
+      expect(find.text('南无大慈大悲灵感观世音菩萨摩诃萨'), findsOneWidget);
+      expect(find.textContaining('志心念七遍'), findsOneWidget);
+      expect(find.text('灵岩山寺流通版《观世音菩萨感应灵课》'), findsOneWidget);
+
+      // 字号四档：A+ 放大一档，A- 先还原再缩到最小档，到底后不再变化
+      double verseSize() => tester
+          .widget<Text>(find.text('紫金化身千百亿'))
+          .style!
+          .fontSize!;
+      final double baseSize = verseSize();
+      await tester.tap(find.byKey(const ValueKey<String>('kejie-font-plus')));
+      await tester.pumpAndSettle();
+      expect(verseSize(), greaterThan(baseSize));
+      await tester.tap(find.byKey(const ValueKey<String>('kejie-font-minus')));
+      await tester.pumpAndSettle();
+      expect(verseSize(), baseSize);
+      await tester.tap(find.byKey(const ValueKey<String>('kejie-font-minus')));
+      await tester.pumpAndSettle();
+      final double smaller = verseSize();
+      expect(smaller, lessThan(baseSize));
+      await tester.tap(find.byKey(const ValueKey<String>('kejie-font-minus')));
+      await tester.pumpAndSettle();
+      expect(verseSize(), smaller);
+
+      // 点遮罩关闭抽屉：回到录入页，已填内容还在，也没有产生记录
+      await tester.tapAt(const Offset(12, 60));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey<String>('kejie-sheet')), findsNothing);
+      expect(find.text('记一课'), findsWidgets);
+      expect(
+        tester
+            .widget<TextField>(question)
+            .controller!
+            .text,
+        '这次面试能否顺利？',
+      );
+      expect(store.records, isEmpty);
+    });
+
+    testWidgets('「课偈」入口只随观音灵课显示，切到其它课种自动隐藏', (
+      WidgetTester tester,
+    ) async {
+      await pumpApp(tester, store: InMemoryRecordStore());
+      await tapKey(tester, 'add-record');
+      expect(find.byKey(const ValueKey<String>('kejie-entry')), findsOneWidget);
+
+      await tapKey(tester, 'pack-tile-guandi');
+      expect(find.byKey(const ValueKey<String>('kejie-entry')), findsNothing);
+
+      await tapKey(tester, 'pack-tile-wenshu');
+      expect(find.byKey(const ValueKey<String>('kejie-entry')), findsNothing);
+
+      await tapKey(tester, 'pack-tile-guanyin');
+      expect(find.byKey(const ValueKey<String>('kejie-entry')), findsOneWidget);
+    });
+
+    testWidgets('华藏版底本下，课偈抽屉按当前底本用字并拆成四句偈', (
+      WidgetTester tester,
+    ) async {
+      await pumpApp(
+        tester,
+        store: InMemoryRecordStore(),
+        editionSettings: FakeEditionSettings(kGuanyinHuazangEditionId),
+      );
+      await tapKey(tester, 'add-record');
+      await tester.tap(find.byKey(const ValueKey<String>('kejie-entry')));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('缘汝能办'), findsOneWidget);
+      expect(find.text('紫金化身千百亿'), findsOneWidget);
+      expect(find.text('白衣妙相三十二'), findsOneWidget);
+      expect(find.text('稽首圆通自在尊'), findsOneWidget);
+      expect(find.text('沙界咸称大悲主'), findsOneWidget);
+      expect(find.text('南无大慈大悲灵感观世音菩萨摩诃萨'), findsOneWidget);
+      expect(find.textContaining('至心念七遍'), findsOneWidget);
+      expect(find.text('华藏净宗学会《观世音菩萨感应灵课》'), findsOneWidget);
+    });
   });
 
   group('记录详情与应验状态', () {

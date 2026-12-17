@@ -19,6 +19,7 @@ import '../widgets/app_card.dart';
 import '../widgets/coin_pattern_input.dart';
 import '../widgets/dice_pair_input.dart';
 import '../widgets/event_picker.dart';
+import '../widgets/kejie_note.dart';
 import '../widgets/lesson_preview_card.dart';
 import '../widgets/pack_badge.dart';
 import '../widgets/tag_editor.dart';
@@ -99,6 +100,9 @@ class _RecordEditPageState extends State<RecordEditPage> {
   DivinationPack get _pack => widget.catalog.packOf(_packId);
 
   LessonRepository get _repo => widget.catalog.repoFor(_packId);
+
+  /// 当前底本卷首的课偈篇；只有观音灵课有，其它课种为 null。
+  OriginalNote? get _verseNote => findVerseNote(_repo.frontMatter);
 
   DateTime _now() => (widget.clock ?? DateTime.now)();
 
@@ -797,6 +801,7 @@ class _RecordEditPageState extends State<RecordEditPage> {
     final ColorScheme colors = theme.colorScheme;
     final DivinationPack pack = _pack;
     final List<DivinationPack> packs = _visiblePacks;
+    final OriginalNote? verseNote = _verseNote;
     return PopScope(
       // 文本输入不会触发页面重建，canPop 不能用 build 时的快照算；
       // 统一拦下后在 onPopInvokedWithResult 里按当前内容判断。
@@ -817,6 +822,18 @@ class _RecordEditPageState extends State<RecordEditPage> {
       appBar: AppBar(
         title: Text(_isEditing ? '编辑记录' : '记一${pack.unit}'),
         actions: <Widget>[
+          if (verseNote != null)
+            TextButton(
+              key: const ValueKey<String>('kejie-entry'),
+              onPressed: _saving
+                  ? null
+                  : () => showKejieSheet(
+                        context,
+                        note: verseNote,
+                        pack: pack,
+                      ),
+              child: const Text('课偈'),
+            ),
           TextButton(
             key: const ValueKey<String>('save-record'),
             onPressed: _saving ? null : _save,
