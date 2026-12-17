@@ -735,6 +735,42 @@ void main() {
       expect(find.byKey(const ValueKey<String>('record-2')), findsOneWidget);
     });
 
+    testWidgets('事件筛选下拉直接列出已归档事件并带已归档标记', (
+      WidgetTester tester,
+    ) async {
+      final InMemoryRecordStore store = InMemoryRecordStore(<LessonRecord>[
+        sampleRecord(id: 1, question: '甲', eventId: 1),
+        sampleRecord(id: 2, question: '乙', divinedAt: DateTime(2026, 12, 14)),
+      ]);
+      final InMemoryEventSource events =
+          InMemoryEventSource.withEvents(store, <RecordEvent>[
+        RecordEvent(
+          id: 1,
+          name: '旧事',
+          isArchived: true,
+          createdAt: DateTime(2026, 12, 1),
+        ),
+        RecordEvent(
+          id: 2,
+          name: '求职',
+          createdAt: DateTime(2026, 12, 2),
+        ),
+      ]);
+      await pumpApp(tester, store: store, eventSource: events);
+
+      await tapKey(tester, 'event-filter');
+      expect(find.text('显示已归档'), findsNothing);
+      expect(find.text('已归档'), findsOneWidget);
+      expect(find.text('求职'), findsWidgets);
+      expect(find.text('旧事'), findsWidgets);
+
+      // 点已归档事件即可筛出归属它的记录
+      await tester.tap(find.text('旧事').last);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey<String>('record-1')), findsOneWidget);
+      expect(find.byKey(const ValueKey<String>('record-2')), findsNothing);
+    });
+
     testWidgets('长按进入多选，批量归属事件', (WidgetTester tester) async {
       final InMemoryRecordStore store = InMemoryRecordStore(<LessonRecord>[
         sampleRecord(id: 1, question: '甲'),

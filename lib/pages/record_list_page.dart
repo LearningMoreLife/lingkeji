@@ -75,7 +75,6 @@ class _RecordListPageState extends State<RecordListPage> {
   late EventFilter _eventFilter = widget.initialEvent == null
       ? const EventFilter.all()
       : EventFilter.event(widget.initialEvent!.id);
-  bool _showArchivedEvents = false;
   final Set<int> _selectedIds = <int>{};
   bool _loading = true;
   bool _busy = false;
@@ -219,9 +218,6 @@ class _RecordListPageState extends State<RecordListPage> {
   Map<int, String> get _eventNames => <int, String>{
         for (final RecordEvent event in _events) event.id: event.name,
       };
-
-  List<RecordEvent> get _visibleFilterEvents =>
-      visibleEvents(_events, showArchived: _showArchivedEvents);
 
   List<LessonRecord> _matching({
     required bool applyEvent,
@@ -404,10 +400,6 @@ class _RecordListPageState extends State<RecordListPage> {
   }
 
   Future<void> _onEventMenu(String value) async {
-    if (value == 'archived') {
-      setState(() => _showArchivedEvents = !_showArchivedEvents);
-      return;
-    }
     if (value == 'manage') {
       await _openEventManager();
       return;
@@ -1306,7 +1298,10 @@ class _RecordListPageState extends State<RecordListPage> {
   Widget _filterBar(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final ColorScheme colors = theme.colorScheme;
-    final List<RecordEvent> events = _visibleFilterEvents;
+    final List<RecordEvent> activeEvents =
+        _events.where((RecordEvent event) => !event.isArchived).toList();
+    final List<RecordEvent> archivedEvents =
+        _events.where((RecordEvent event) => event.isArchived).toList();
     final List<RecordMonth> months = availableRecordMonths(_records);
     final bool hasFilter = !_eventFilter.isAll ||
         _filterTagIds.isNotEmpty ||
@@ -1373,14 +1368,20 @@ class _RecordListPageState extends State<RecordListPage> {
                 '无事件',
                 _eventCount('unassigned'),
               ),
-              for (final RecordEvent event in events)
+              for (final RecordEvent event in activeEvents)
                 _eventMenuItem('${event.id}', event.name, _eventCount('${event.id}')),
+              // 归档只是录入时收起入口；筛选旧记录时已归档事件仍要能直接选到。
+              if (archivedEvents.isNotEmpty) ...<PopupMenuEntry<String>>[
+                const PopupMenuDivider(),
+                for (final RecordEvent event in archivedEvents)
+                  _eventMenuItem(
+                    '${event.id}',
+                    event.name,
+                    _eventCount('${event.id}'),
+                    archived: true,
+                  ),
+              ],
               const PopupMenuDivider(),
-              CheckedPopupMenuItem<String>(
-                value: 'archived',
-                checked: _showArchivedEvents,
-                child: const Text('显示已归档'),
-              ),
               const PopupMenuItem<String>(
                 value: 'manage',
                 child: Text('管理事件'),
@@ -1441,7 +1442,13 @@ class _RecordListPageState extends State<RecordListPage> {
     );
   }
 
-  PopupMenuItem<String> _eventMenuItem(String value, String label, int count) {
+  PopupMenuItem<String> _eventMenuItem(
+    String value,
+    String label,
+    int count, {
+    bool archived = false,
+  }) {
+    final ColorScheme colors = Theme.of(context).colorScheme;
     return PopupMenuItem<String>(
       value: value,
       child: SizedBox(
@@ -1449,17 +1456,46 @@ class _RecordListPageState extends State<RecordListPage> {
         child: Row(
           children: <Widget>[
             Expanded(
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+              child: Row(
+                children: <Widget>[
+                  Flexible(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  if (archived) ...<Widget>[
+                    const SizedBox(width: 6),
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: colors.secondaryContainer,
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 5,
+                          vertical: 1,
+                        ),
+                        child: Text(
+                          '已归档',
+                          style: TextStyle(
+                            fontSize: 11,
+                            height: 1.3,
+                            color: colors.onSecondaryContainer,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
               ),
             ),
             const SizedBox(width: 12),
             Text(
               '$count 条',
               style: TextStyle(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                color: colors.onSurfaceVariant,
                 fontSize: 12,
               ),
             ),
