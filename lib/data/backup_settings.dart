@@ -53,10 +53,12 @@ const List<String> kBackupAutoSettingKeys = <String>[
 ];
 
 /// 这个设置键是不是「只属于这台设备」。
+/// AI 模型配置（接口地址、Key、是否已同意发送）全部以 `ai_` 开头，也不进备份。
 bool isDeviceLocalSettingKey(String key) =>
     kBackupSettingKeys.contains(key) ||
     kBackupAutoSettingKeys.contains(key) ||
-    key.startsWith('update_');
+    key.startsWith('update_') ||
+    key.startsWith('ai_');
 
 /// 自动备份的节奏。存进 app_setting 的是 [id]，改文案不影响已存的配置。
 enum AutoBackupSchedule {

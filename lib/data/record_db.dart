@@ -6,6 +6,7 @@ import '../models/lesson_record.dart';
 import '../models/record_event.dart';
 import '../models/record_tag.dart';
 import '../models/verification_status.dart';
+import 'ai_analysis_store.dart';
 import 'event_db.dart';
 import 'record_import.dart';
 import 'tag_storage.dart';
@@ -46,7 +47,8 @@ abstract class RecordStore {
 /// 本应用的 SQLite 数据库：`lingkeji.db`。
 ///
 /// v1 只有 `lesson_record`；v2 增加标签、事件、设置表与记录的事件归属列；
-/// v3 增加 `pack_id`（内容包），并放宽编号上限以容纳 100 签等课种。
+/// v3 增加 `pack_id`（内容包），并放宽编号上限以容纳 100 签等课种；
+/// v4 增加 `ai_analysis`（每条记录最新一份 AI 解读）。
 class RecordDb implements RecordStore {
   RecordDb._({this._factory, this._pathOverride});
 
@@ -64,7 +66,7 @@ class RecordDb implements RecordStore {
   }
 
   static const String dbName = 'lingkeji.db';
-  static const int dbVersion = 3;
+  static const int dbVersion = 4;
   static const String tableName = 'lesson_record';
 
   static const String createTableSql = '''
@@ -131,6 +133,7 @@ CREATE TABLE app_setting (
         await db.execute(_createSettingsSql);
         await createTagTables(db);
         await createEventTable(db);
+        await createAiAnalysisTable(db);
       },
       onUpgrade: (Database db, int oldVersion, int newVersion) async {
         if (oldVersion < 2) {
@@ -143,6 +146,9 @@ CREATE TABLE app_setting (
         }
         if (oldVersion < 3) {
           await _migrateToV3(db);
+        }
+        if (oldVersion < 4) {
+          await createAiAnalysisTable(db);
         }
       },
     );
@@ -355,6 +361,12 @@ FROM $legacy
         final List<int> chunk = ids.sublist(start, end);
         final String placeholders =
             List<String>.filled(chunk.length, '?').join(',');
+        // 解读跟着记录走：删记录时同一事务里清掉，不留孤儿行。
+        await txn.delete(
+          kAiAnalysisTable,
+          where: 'record_id IN ($placeholders)',
+          whereArgs: chunk,
+        );
         await txn.delete(
           kRecordTagTable,
           where: 'record_id IN ($placeholders)',
@@ -385,6 +397,7 @@ FROM $legacy
   Future<void> replaceAll(List<LessonRecord> records) async {
     final Database db = await _db;
     await db.transaction((Transaction txn) async {
+      await txn.delete(kAiAnalysisTable);
       await txn.delete(kRecordTagTable);
       await txn.delete(tableName);
       for (final LessonRecord record in records) {

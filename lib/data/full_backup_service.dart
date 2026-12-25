@@ -7,6 +7,7 @@ import '../models/lesson_record.dart';
 import '../models/record_event.dart';
 import '../models/record_tag.dart';
 import '../models/verification_status.dart';
+import 'ai_analysis_store.dart';
 import 'app_settings_db.dart';
 import 'backup_settings.dart';
 import 'backup_service.dart' as legacy;
@@ -25,12 +26,14 @@ const List<String> kLegacyFullBackupKinds = <String>[
 const int kFullBackupFormatVersion = 1;
 
 /// 备份里包含的表，顺序固定：导出、解析、覆盖恢复都按它走。
+/// 新增表一律追加到末尾，旧备份文件里没有该表时按空表处理。
 const List<String> kFullBackupTables = <String>[
   RecordDb.tableName,
   kTagTable,
   kRecordTagTable,
   kEventTable,
   kAppSettingTable,
+  kAiAnalysisTable,
 ];
 
 const Map<String, String> _tableOrderBy = <String, String>{
@@ -39,10 +42,12 @@ const Map<String, String> _tableOrderBy = <String, String>{
   kRecordTagTable: 'record_id ASC, tag_id ASC',
   kEventTable: 'id ASC',
   kAppSettingTable: 'key ASC',
+  kAiAnalysisTable: 'record_id ASC',
 };
 
 const List<String> _restoreClearOrder = <String>[
   kRecordTagTable,
+  kAiAnalysisTable,
   RecordDb.tableName,
   kTagTable,
   kEventTable,
@@ -55,6 +60,7 @@ const List<String> _restoreInsertOrder = <String>[
   kEventTable,
   RecordDb.tableName,
   kRecordTagTable,
+  kAiAnalysisTable,
 ];
 
 const String kManualBackupFilePrefix = 'lingkeji-backup-';

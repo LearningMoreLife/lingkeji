@@ -3,6 +3,9 @@ import 'dart:ffi';
 import 'package:flutter/material.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
+import '../ai/ai_client.dart';
+import '../ai/ai_config.dart';
+import '../ai/ai_settings.dart';
 import '../app_theme.dart';
 import '../data/display_settings.dart';
 import '../data/event_db.dart';
@@ -17,11 +20,16 @@ import '../update/app_version_info.dart';
 import '../widgets/app_card.dart';
 import '../widgets/pack_badge.dart';
 import '../widgets/settings_widgets.dart';
+import 'ai_settings_page.dart';
 import 'appearance_settings_page.dart';
 import 'backup_page.dart';
 import 'event_list_page.dart';
 
 /// 「我的」页：内容包开关（数据相关入口）、版本检查与关于。
+///
+/// 一级页上的 AI 解读一行只显示当前状态摘要，点进去才是模型设置。
+const String kAiUnconfiguredSummary = '未配置 · 填入自己的 API Key 即可使用';
+
 class SettingsPage extends StatefulWidget {
   const SettingsPage({
     super.key,
@@ -34,6 +42,8 @@ class SettingsPage extends StatefulWidget {
     this.eventSource,
     this.clock,
     this.displaySettings,
+    this.aiSettings,
+    this.aiClient,
   });
 
   final PackCatalog catalog;
@@ -45,6 +55,8 @@ class SettingsPage extends StatefulWidget {
   final EventSource? eventSource;
   final DateTime Function()? clock;
   final DisplaySettingsSource? displaySettings;
+  final AiSettingsSource? aiSettings;
+  final AiClientApi? aiClient;
 
   @override
   State<SettingsPage> createState() => _SettingsPageState();
@@ -54,11 +66,41 @@ class _SettingsPageState extends State<SettingsPage> {
   String? appVersion;
   String? appAbi;
   bool checking = false;
+  String _aiSummary = kAiUnconfiguredSummary;
 
   @override
   void initState() {
     super.initState();
     _loadVersion();
+    _loadAiSummary();
+  }
+
+  Future<void> _loadAiSummary() async {
+    try {
+      final AiConfig config =
+          await (widget.aiSettings ?? const AppAiSettings()).loadConfig();
+      if (!mounted) return;
+      setState(() {
+        _aiSummary = config.isComplete
+            ? '${config.presetLabel} · ${config.model.trim()}'
+            : kAiUnconfiguredSummary;
+      });
+    } catch (e) {
+      debugPrint('读取 AI 配置摘要失败：$e');
+    }
+  }
+
+  Future<void> _openAiSettings() async {
+    await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(
+        builder: (_) => AiSettingsPage(
+          aiSettings: widget.aiSettings,
+          client: widget.aiClient,
+        ),
+      ),
+    );
+    if (!mounted) return;
+    await _loadAiSummary();
   }
 
   Future<void> _loadVersion() async {
@@ -401,6 +443,24 @@ class _SettingsPageState extends State<SettingsPage> {
               ),
             ),
           ),
+          _sectionLabel(context, '智能解读', trailing: '仅在主动解读时联网'),
+          LingkeCard(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 2),
+              child: Column(
+                children: <Widget>[
+                  _entryRow(
+                    context,
+                    key: const ValueKey<String>('ai-settings-entry'),
+                    icon: Icons.auto_awesome_outlined,
+                    title: 'AI 解读',
+                    summary: _aiSummary,
+                    onTap: _openAiSettings,
+                  ),
+                ],
+              ),
+            ),
+          ),
           _sectionLabel(context, '数据'),
           LingkeCard(
             child: Padding(
@@ -585,7 +645,7 @@ class _SettingsPageState extends State<SettingsPage> {
                               ),
                               const SizedBox(height: 2),
                               Text(
-                                '灵课记 · 离线记录工具 · 无账号 · 无随机抽签',
+                                '灵课记 · 本地记录工具 · 无账号 · 无随机抽签 · 仅主动解读时联网',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: theme.textTheme.bodySmall?.copyWith(

@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../ai/ai_client.dart';
+import '../ai/ai_settings.dart';
+import '../data/ai_analysis_store.dart';
 import '../data/event_db.dart';
 import '../data/pack_catalog.dart';
 import '../data/record_db.dart';
@@ -16,6 +19,7 @@ import '../share/image_saver.dart';
 import '../share/record_share.dart';
 import '../utils/date_time_format.dart';
 import '../widgets/action_sheet.dart';
+import '../widgets/ai_analysis_panel.dart';
 import '../widgets/app_card.dart';
 import '../widgets/coin_pattern_display.dart';
 import '../widgets/lesson_content.dart';
@@ -24,7 +28,8 @@ import '../widgets/verification_selector.dart';
 import 'record_edit_page.dart';
 
 /// 记录详情：头部是课种印章、编号名称、等第与卦象；正文按内容包分区渲染；
-/// 支持直接修改应验状态（立即保存，失败回退）、编辑与删除。
+/// 支持直接修改应验状态（立即保存，失败回退）、编辑与删除；
+/// 原书课文之后是 AI 解读区块（未配置模型时只显示引导卡，不联网）。
 class RecordDetailPage extends StatefulWidget {
   const RecordDetailPage({
     super.key,
@@ -34,6 +39,9 @@ class RecordDetailPage extends StatefulWidget {
     this.tagSource,
     this.eventSource,
     this.clock,
+    this.aiSettings,
+    this.aiAnalysisStore,
+    this.aiClient,
   });
 
   final LessonRecord record;
@@ -42,6 +50,9 @@ class RecordDetailPage extends StatefulWidget {
   final TagSource? tagSource;
   final EventSource? eventSource;
   final DateTime Function()? clock;
+  final AiSettingsSource? aiSettings;
+  final AiAnalysisStore? aiAnalysisStore;
+  final AiClientApi? aiClient;
 
   @override
   State<RecordDetailPage> createState() => _RecordDetailPageState();
@@ -55,6 +66,14 @@ class _RecordDetailPageState extends State<RecordDetailPage> {
   RecordStore get _store => widget.store ?? RecordDb.instance;
 
   DateTime _now() => (widget.clock ?? DateTime.now)();
+
+  /// 当前选中底本的名称（如「弘化社版」），发给 AI 时标在课种后面；只有一个底本时为空。
+  String _editionLabel(DivinationPack pack) {
+    if (!pack.hasEditions) return '';
+    final PackEdition edition =
+        pack.editionById(widget.catalog.editionIdOf(pack.id));
+    return edition.label;
+  }
 
   @override
   void initState() {
@@ -580,8 +599,20 @@ class _RecordDetailPageState extends State<RecordDetailPage> {
                       ?.copyWith(color: colors.error),
                 ),
               ])
-            else
+            else ...<Widget>[
               LessonSections(lesson: lesson, pack: pack),
+              const SizedBox(height: 10),
+              AiAnalysisPanel(
+                record: _record,
+                pack: pack,
+                lesson: lesson,
+                editionLabel: _editionLabel(pack),
+                aiSettings: widget.aiSettings,
+                analysisStore: widget.aiAnalysisStore,
+                client: widget.aiClient,
+                clock: widget.clock,
+              ),
+            ],
             const SizedBox(height: 10),
             lingkeSection(context, <Widget>[
               Row(
