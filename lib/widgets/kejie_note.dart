@@ -17,7 +17,7 @@ OriginalNote? findVerseNote(List<OriginalNote> notes) {
 
 /// 课偈篇的排版结构：引文、偈颂、圣号和后文。
 ///
-/// 两个底本的分段不同：灵岩山寺流通版一句一段，华藏净宗学会版两句一段。
+/// 各底本的分段不同：弘化社版与灵岩山寺流通版一句一段，华藏净宗学会版两句一段。
 /// 这里统一按标点拆成短句作为偈颂，其余段落原样保留为正文。
 class KejieText {
   const KejieText._({

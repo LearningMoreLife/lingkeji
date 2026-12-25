@@ -4,7 +4,8 @@ import '../data/lesson_repository.dart';
 import '../models/lesson.dart';
 import '../widgets/app_card.dart';
 
-/// 原书说明：印光大师序（据石印流通本附录）、占卜铜钱制作、法语、课偈、流通缘起。
+/// 原书说明：印光大师序（据石印流通本附录）、法语、课偈、流通缘起；
+/// 灵岩山寺流通版、华藏净宗学会版另有「占卜铜钱制作」，弘化社版无此篇。
 class OriginalNotesPage extends StatelessWidget {
   const OriginalNotesPage({super.key, required this.repository});
 

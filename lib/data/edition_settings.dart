@@ -4,7 +4,7 @@ import 'pack_registry.dart';
 /// app_setting 里保存观音灵课课本版本的键，值为底本 id。
 const String kGuanyinEditionSettingKey = 'guanyin_edition';
 
-/// 把读到的版本 id 规范化；缺失或未知值一律回退默认的灵岩山寺流通版。
+/// 把读到的版本 id 规范化；缺失或未知值一律回退默认的弘化社版。
 String normalizeGuanyinEditionId(String? raw) =>
     kGuanyinPack.resolveEditionId(raw);
 

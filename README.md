@@ -6,14 +6,14 @@
 - 工程名：`lingkeji`
 - 包名：`com.zhanbu.lingkeji`
 - 数据库：`lingkeji.db`（SQLite v3：`lesson_record`、`tag`、`record_tag`、`event`、`app_setting`）
-- 内容资料：`assets/data/guanyin_lingke_lingyan.json`（观音灵课 32 课，灵岩山寺流通版，默认）、`assets/data/guanyin_lingke_huazang.json`（观音灵课 32 课，华藏净宗学会版，可在「我的 → 课本版本」切换）、`assets/data/wenshu_gua.json`（文殊卦 36 卦）、`assets/data/guandi_lingqian.json`（关帝灵签 100 签），随安装包提供
+- 内容资料：`assets/data/guanyin_lingke_honghuashe.json`（观音灵课 32 课，弘化社藏版，默认）、`assets/data/guanyin_lingke_lingyan.json`（观音灵课 32 课，灵岩山寺流通版）、`assets/data/guanyin_lingke_huazang.json`（观音灵课 32 课，华藏净宗学会版），三版可在「我的 → 课本版本」切换；`assets/data/wenshu_gua.json`（文殊卦 36 卦）、`assets/data/guandi_lingqian.json`（关帝灵签 100 签），随安装包提供
 - 无账号、无云同步、无随机抽签、无模拟投币；仅在检查应用更新或用户主动配置 WebDAV 备份时联网
 
 ## 功能
 
 - **我的记录**：按求课时间倒序的列表，搜索课号 / 卦名 / 所问事项 / 备注；新增与编辑共用页面；详情页可直接修改应验状态（点击即保存，失败回退原状态）；删除前确认。
 - **五钱卦象输入**：固定顺序金、木、水、火、土，每个位置独立切换「未输入 → 字面 → 幕面（○）→ 未输入」，支持重置；与课号输入同步，五个位置全部确定后自动匹配对应灵课。未输入与全部幕面（`00000`，第三十二课绝迹卦）严格区分。
-- **灵课查阅**：按课号顺序浏览三十二课、课号精确查询、卦名 / 偈语 / 释卦词关键词搜索、五钱卦象反查、完整课文展示；只读，不产生个人记录。顶部「原书说明」收录石印流通序（据石印流通本附录）、占卜铜钱制作、印光大师法语、三十二感应课偈、制版流通缘起。
+- **灵课查阅**：按课号顺序浏览三十二课、课号精确查询、卦名 / 偈语 / 释卦词关键词搜索、五钱卦象反查、完整课文展示；只读，不产生个人记录。顶部「原书说明」收录石印流通序（据石印流通本附录）、印光大师法语、三十二感应课偈、制版流通缘起；灵岩山寺流通版与华藏净宗学会版另收「占卜铜钱制作」，弘化社版无此篇。
 - **应验状态**：应验（0）/ 待验证（1，默认）/ 不应验（2），编码固定不依赖枚举顺序。
 - **事件与标签**：一条记录可以归属一个事件、挂多个标签。编辑页选择已有或现场新建；列表按事件和标签（并集）筛选，事件项带条数；长按进入多选，批量归属事件、批量加/去标签；设置页「事件管理」支持新建、编辑、归档、删除（删除事件不删记录）。
 - **分享记录**：详情页右上角「分享记录」可选择分享为图片（1080 宽浅色记录卡片）、保存图片到相册、分享为纯文本或复制文字，可勾选是否带上事件、标签和备注；多选记录后点「分享」可按时间正序/倒序生成汇总长图或保存到相册（不含备注）。图片存进相册「灵课记」文件夹，内容过长或条数过多时自动截断并提示。
@@ -28,7 +28,7 @@
 
 ## 数据底本
 
-默认底本为《观世音菩萨感应灵课》灵岩山寺流通版（依灵岩山寺流通影印本繁体字转成简体字），逐字校对三十二课与卷首说明后录入；《观音感应灵课石印流通序》仍据石印流通本附录。应用内「我的 → 内容包 → 观音灵课 → 课本版本」可切换到华藏净宗学会版（据 CH40-001-01 电子书录入），切换只改变课文与卷首说明用字，不影响已有记录和备份；该选择保存在 `app_setting.guanyin_edition`（缺失或未知值回退默认灵岩山版），并随完整备份导出/恢复。校对记录、底本异文及 PDF 排版异常的处理见 [docs/lesson_source_notes.md](docs/lesson_source_notes.md)。
+默认底本为《观世音菩萨感应灵课》弘化社藏版（依印光大师永久纪念会、苏州报国寺弘化社藏版及流通处民国三十六年四月初版，繁体字转成简体字），逐字校对三十二课与卷首说明后录入，该底本卷首无「占卜铜钱制作」一篇；另两版为灵岩山寺流通版（依灵岩山寺流通影印本繁体字转成简体字，卷首四篇含「占卜铜钱制作」）与华藏净宗学会版（据 CH40-001-01 电子书录入）；《观音感应灵课石印流通序》据石印流通本附录。应用内「我的 → 内容包 → 观音灵课 → 课本版本」可在三版间切换，切换只改变课文与卷首说明用字，不影响已有记录和备份；该选择保存在 `app_setting.guanyin_edition`（缺失或未知值回退默认弘化社版），并随完整备份导出/恢复。校对记录、底本异文及 PDF 排版异常的处理见 [docs/lesson_source_notes.md](docs/lesson_source_notes.md)。
 
 数据校验：32 课、课号 1–32、32 个五位 0/1 卦象互不重复且覆盖全部五位组合、偈语四句、释卦词四段；由 `LessonRepository.fromJsonString` 在加载时强制校验，并有自动化测试覆盖。
 
@@ -62,8 +62,8 @@ lib/
                app_card.dart, lesson_preview_card.dart
   share/       share_image_style.dart, image_saver.dart, record_share.dart
   utils/       date_time_format.dart
-assets/data/guanyin_lingke_lingyan.json, guanyin_lingke_huazang.json,
-              wenshu_gua.json, guandi_lingqian.json
+assets/data/guanyin_lingke_honghuashe.json, guanyin_lingke_lingyan.json,
+              guanyin_lingke_huazang.json, wenshu_gua.json, guandi_lingqian.json
 android/       原生通道：LocalBackupStore.java（Download/灵课记备份）、
                MainActivity.kt（更新安装/通知、备份权限回调）、FileProvider 配置
 docs/          lesson_source_notes.md, guandi_source_notes.md, app_icon.png

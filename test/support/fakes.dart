@@ -318,7 +318,7 @@ class FakePackSettings implements PackSettingsSource {
   }
 }
 
-/// 内存底本选择：默认灵岩山寺流通版。
+/// 内存底本选择：默认弘化社版。
 class FakeEditionSettings implements EditionSettingsSource {
   FakeEditionSettings([this.editionId = kGuanyinDefaultEditionId]);
 

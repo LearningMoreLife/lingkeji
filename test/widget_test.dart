@@ -429,7 +429,10 @@ void main() {
       expect(find.text('沙界咸称大悲主'), findsOneWidget);
       expect(find.text('南无大慈大悲灵感观世音菩萨摩诃萨'), findsOneWidget);
       expect(find.textContaining('志心念七遍'), findsOneWidget);
-      expect(find.text('灵岩山寺流通版《观世音菩萨感应灵课》'), findsOneWidget);
+      expect(
+        find.text('弘化社《观世音菩萨感应灵课》（民国三十六年四月初版）'),
+        findsOneWidget,
+      );
 
       // 字号四档：A+ 放大一档，A- 先还原再缩到最小档，到底后不再变化
       double verseSize() => tester
@@ -1129,8 +1132,8 @@ void main() {
     });
   });
 
-  group('观音灵课双底本', () {
-    testWidgets('默认使用灵岩山寺流通版，可在「我的」看到并打开版本选择', (
+  group('观音灵课三底本', () {
+    testWidgets('默认使用弘化社版，可在「我的」看到并打开版本选择', (
       WidgetTester tester,
     ) async {
       final FakeEditionSettings editions = FakeEditionSettings();
@@ -1142,7 +1145,7 @@ void main() {
       await tapNav(tester, '我的');
       expect(find.byKey(const ValueKey<String>('edition-entry-guanyin')),
           findsOneWidget);
-      expect(find.text('当前：灵岩山寺流通版'), findsOneWidget);
+      expect(find.text('当前：弘化社版'), findsOneWidget);
 
       await tapKey(tester, 'edition-entry-guanyin');
       expect(find.text('选择课本版本'), findsOneWidget);
@@ -1154,14 +1157,18 @@ void main() {
         find.byKey(const ValueKey<String>('edition-option-guanyin-huazang')),
         findsOneWidget,
       );
+      expect(
+        find.byKey(const ValueKey<String>('edition-option-guanyin-honghuashe')),
+        findsOneWidget,
+      );
 
       // 直接取消：不改设置
       await tester.tap(find.text('取消'));
       await tester.pumpAndSettle();
       expect(editions.saveCalls, 0);
-      expect(editions.editionId, kGuanyinLingyanEditionId);
+      expect(editions.editionId, kGuanyinHonghuasheEditionId);
 
-      // 默认底本下查阅第 11 课是灵岩山的「百逢卦」
+      // 默认底本下查阅第 11 课是弘化社版的「百达卦」，第 17 课偈语用「祇」
       await tapNav(tester, '查阅');
       await tester.enterText(
         find.byKey(const ValueKey<String>('lesson-id-lookup')),
@@ -1171,7 +1178,19 @@ void main() {
       final Finder match = find.byKey(const ValueKey<String>('direct-match'));
       expect(match, findsOneWidget);
       expect(
-        find.descendant(of: match, matching: find.textContaining('百逢卦')),
+        find.descendant(of: match, matching: find.textContaining('百达卦')),
+        findsOneWidget,
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('lesson-id-lookup')),
+        '17',
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey<String>('direct-match')),
+          matching: find.textContaining('官事祇可和'),
+        ),
         findsOneWidget,
       );
     });
@@ -1237,21 +1256,21 @@ void main() {
         store: store,
         editionSettings: editions,
       );
-      expect(find.textContaining('百逢卦'), findsOneWidget);
+      expect(find.textContaining('百达卦'), findsOneWidget);
 
       await tapNav(tester, '我的');
       await tapKey(tester, 'edition-entry-guanyin');
-      await tapKey(tester, 'edition-option-guanyin-huazang');
+      await tapKey(tester, 'edition-option-guanyin-lingyan');
       await tapNav(tester, '记录');
       expect(store.records.length, 1);
       expect(store.records.single.packId, kGuanyinPackId);
       expect(store.records.single.lessonId, 11);
-      expect(find.textContaining('百达卦'), findsOneWidget);
-      expect(find.textContaining('百逢卦'), findsNothing);
+      expect(find.textContaining('百逢卦'), findsOneWidget);
+      expect(find.textContaining('百达卦'), findsNothing);
 
       await tapKey(tester, 'record-1');
-      expect(find.text('百达卦'), findsWidgets);
-      expect(find.textContaining('此卦上和下睦，自然喜庆无忧。'), findsOneWidget);
+      expect(find.text('百逢卦'), findsWidgets);
+      expect(find.textContaining('此卦上和下睦。自然喜庆无忧。'), findsOneWidget);
     });
 
     testWidgets('启动时读取已保存的华藏版设置', (WidgetTester tester) async {
@@ -1278,8 +1297,8 @@ void main() {
       await tapKey(tester, 'edition-entry-guanyin');
       await tapKey(tester, 'edition-option-guanyin-huazang');
       expect(find.text(kSettingsSaveFailedText), findsOneWidget);
-      expect(find.text('当前：灵岩山寺流通版'), findsOneWidget);
-      expect(editions.editionId, kGuanyinLingyanEditionId);
+      expect(find.text('当前：弘化社版'), findsOneWidget);
+      expect(editions.editionId, kGuanyinHonghuasheEditionId);
     });
 
     testWidgets('覆盖恢复换掉 app_setting 后立即套用备份里的底本选择', (
@@ -1292,7 +1311,7 @@ void main() {
         editionSettings: editions,
       );
       await tapNav(tester, '我的');
-      expect(find.text('当前：灵岩山寺流通版'), findsOneWidget);
+      expect(find.text('当前：弘化社版'), findsOneWidget);
 
       // 模拟覆盖恢复：备份里保存的是华藏版，恢复后触发整库刷新
       editions.editionId = kGuanyinHuazangEditionId;

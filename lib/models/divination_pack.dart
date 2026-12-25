@@ -12,7 +12,7 @@ enum PackInputType {
   twoDice,
 }
 
-/// 同一课种下的一种底本（例如观音灵课的灵岩山寺流通版、华藏净宗学会版）。
+/// 同一课种下的一种底本（例如观音灵课的灵岩山寺流通版、华藏净宗学会版、弘化社版）。
 /// 各底本共用同一个课种 id、课号与卦象，只替换课文与底本说明。
 class PackEdition {
   const PackEdition({
