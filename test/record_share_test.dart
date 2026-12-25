@@ -66,7 +66,7 @@ void main() {
     catalog = await PackCatalog.load(bundle: _FileAssetBundle());
   });
 
-  test('纯文本带时间、课种、课目、等第、卦象、应验和备注', () {
+  test('纯文本带时间、课种、课目、等第、卦象、经文、应验和备注', () {
     final String text = RecordShare.buildText(
       _record(note: '最近有点焦虑，想确认一下'),
       pack: kGuanyinPack,
@@ -79,9 +79,27 @@ void main() {
     expect(text, contains('课目：第二十课 · 得禄卦'));
     expect(text, contains('等第：上上'));
     expect(text, contains('卦象：金 ○ 水 ○ 土'));
+    expect(text, contains('偈语：\n高明居禄位\n笼禽得放生\n动容招财宝\n更宜向远行'));
+    expect(text, contains('释卦词：\n此卦只宜升进。不可守旧延迟。'));
     expect(text, contains('应验：应验'));
     expect(text, contains('备注：最近有点焦虑，想确认一下'));
     expect(text, contains('—— 来自灵课记'));
+  });
+
+  test('文本分享可以关掉经文，偈语和释卦词都不再出现', () {
+    final String text = RecordShare.buildText(
+      _record(),
+      pack: kGuanyinPack,
+      lesson: catalog.lesson(kGuanyinPackId, 20),
+      includeVerse: false,
+    );
+
+    expect(text, contains('课目：第二十课 · 得禄卦'));
+    expect(text, contains('卦象：金 ○ 水 ○ 土'));
+    expect(text, contains('应验：应验'));
+    expect(text, isNot(contains('偈语')));
+    expect(text, isNot(contains('释卦词')));
+    expect(text, isNot(contains('高明居禄位')));
   });
 
   test('没填备注时备注行不出现，空所问给占位', () {
@@ -129,7 +147,7 @@ void main() {
     expect(bare, contains('课目：第二十课 · 得禄卦'));
   });
 
-  test('文殊卦与关帝灵签也能生成对应文本，缺失内容有兜底', () {
+  test('文殊卦与关帝灵签也能生成对应文本，全部分区都带上，缺失内容有兜底', () {
     final String wenshu = RecordShare.buildText(
       _record(packId: kWenshuPackId, lessonId: 1),
       pack: kWenshuPack,
@@ -139,6 +157,9 @@ void main() {
     expect(wenshu, contains('课目：下下 · 无垢晴空'));
     expect(wenshu, contains('等第：吉祥'));
     expect(wenshu, contains('卦象：下下 · ཨ · ཨ'));
+    for (final String title in <String>['总判', '分项占断', '化解与修法', '结语']) {
+      expect(wenshu, contains('$title：'));
+    }
 
     final String guandi = RecordShare.buildText(
       _record(packId: kGuandiPackId, lessonId: 1),
@@ -148,7 +169,20 @@ void main() {
     expect(guandi, contains('课种：关帝灵签'));
     expect(guandi, contains('课目：第一签 · 汉高祖入关'));
     expect(guandi, contains('等第：甲甲 大吉'));
+    expect(guandi, contains('签诗：\n巍巍独步向云间'));
     expect(guandi, isNot(contains('卦象：')));
+    for (final String title in <String>[
+      '签诗',
+      '圣意',
+      '东坡解',
+      '碧仙注',
+      '解曰',
+      '释义',
+      '占验',
+      '故事',
+    ]) {
+      expect(guandi, contains('$title：'));
+    }
 
     final String missing = RecordShare.buildText(
       _record(packId: kGuandiPackId, lessonId: 999),
@@ -158,6 +192,7 @@ void main() {
     expect(missing, contains('课目：第999签'));
     expect(missing, isNot(contains('等第：')));
     expect(missing, isNot(contains('卦象：')));
+    expect(missing, isNot(contains('签诗')));
   });
 
   test('文件名带记录时间', () {
@@ -266,6 +301,68 @@ void main() {
       ),
     ))!;
     expect(_pngHeight(missing), greaterThan(0));
+  });
+
+  testWidgets('分享图默认带经文，关掉经文变矮，三种课种都能画', (
+    WidgetTester tester,
+  ) async {
+    final List<({String packId, int lessonId})> cases =
+        <({String packId, int lessonId})>[
+      (packId: kGuanyinPackId, lessonId: 20),
+      (packId: kGuandiPackId, lessonId: 1),
+      (packId: kWenshuPackId, lessonId: 1),
+    ];
+    for (final ({String packId, int lessonId}) item in cases) {
+      final Uint8List full = (await tester.runAsync(
+        () => RecordShare.buildImage(
+          _record(packId: item.packId, lessonId: item.lessonId),
+          pack: catalog.packOf(item.packId),
+          lesson: catalog.lesson(item.packId, item.lessonId),
+        ),
+      ))!;
+      final Uint8List noVerse = (await tester.runAsync(
+        () => RecordShare.buildImage(
+          _record(packId: item.packId, lessonId: item.lessonId),
+          pack: catalog.packOf(item.packId),
+          lesson: catalog.lesson(item.packId, item.lessonId),
+          includeVerse: false,
+        ),
+      ))!;
+      expect(ByteData.sublistView(full).getUint32(16), 1080);
+      expect(_pngHeight(full), greaterThan(_pngHeight(noVerse)));
+      expect(_pngHeight(full), lessThanOrEqualTo(4000));
+    }
+  });
+
+  testWidgets('关帝签全文最长的一签也只画到设备上限内，超出部分不报错', (
+    WidgetTester tester,
+  ) async {
+    // 第三十五签八个分区合计约四十八行，是全部数据里篇幅最长的。
+    final Uint8List plain = (await tester.runAsync(
+      () => RecordShare.buildImage(
+        _record(packId: kGuandiPackId, lessonId: 35),
+        pack: kGuandiPack,
+        lesson: catalog.lesson(kGuandiPackId, 35),
+      ),
+    ))!;
+    final Uint8List busy = (await tester.runAsync(
+      () => RecordShare.buildImage(
+        _record(
+          packId: kGuandiPackId,
+          lessonId: 35,
+          question: '这一签问的是明年的工作变动。' * 20,
+          note: '记一笔，等事情有结果再回来更新。' * 20,
+        ),
+        pack: kGuandiPack,
+        lesson: catalog.lesson(kGuandiPackId, 35),
+        eventName: '换工作',
+      ),
+    ))!;
+
+    expect(_pngHeight(plain), lessThanOrEqualTo(4000));
+    expect(_pngHeight(plain), greaterThan(3000));
+    expect(_pngHeight(busy), lessThanOrEqualTo(4000));
+    expect(_pngHeight(busy), greaterThan(3000));
   });
 
   testWidgets('问题和备注超过四行也整段画，不截在四行', (WidgetTester tester) async {

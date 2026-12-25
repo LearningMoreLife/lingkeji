@@ -176,7 +176,13 @@ class _RecordDetailPageState extends State<RecordDetailPage> {
         _eventName!.trim() != '无事件';
     final bool hasTags = _record.tags.isNotEmpty;
     final bool hasNote = _record.note.trim().isNotEmpty;
+    final bool hasVerse =
+        widget.catalog.lesson(_record.packId, _record.lessonId)
+                ?.sections
+                .isNotEmpty ??
+            false;
     // 有内容默认带上；没有内容时选项置灰。
+    bool showVerse = hasVerse;
     bool showEvent = hasEvent;
     bool showTags = hasTags;
     bool showNote = hasNote;
@@ -198,6 +204,7 @@ class _RecordDetailPageState extends State<RecordDetailPage> {
 
     _ShareSelection selection(_ShareAction action) => _ShareSelection(
           action: action,
+          showVerse: showVerse,
           showEvent: showEvent,
           showTags: showTags,
           showNote: showNote,
@@ -207,7 +214,7 @@ class _RecordDetailPageState extends State<RecordDetailPage> {
       builder: (BuildContext context, StateSetter setSheetState) {
         return ActionSheet(
           title: '分享这条记录',
-          hint: '所问事项、时间和求问结果固定带上；下面可以选事件、标签和备注。',
+          hint: '所问事项、时间和求问结果固定带上；下面可以选经文、事件、标签和备注。',
           body: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
@@ -222,6 +229,14 @@ class _RecordDetailPageState extends State<RecordDetailPage> {
                 spacing: 8,
                 runSpacing: 8,
                 children: <Widget>[
+                  optionChip(
+                    key: 'record-share-show-verse',
+                    label: '经文',
+                    selected: showVerse,
+                    enabled: hasVerse,
+                    onSelected: (bool value) =>
+                        setSheetState(() => showVerse = value),
+                  ),
                   optionChip(
                     key: 'record-share-show-event',
                     label: '事件',
@@ -299,6 +314,7 @@ class _RecordDetailPageState extends State<RecordDetailPage> {
         eventName: _eventForShare(selection.showEvent),
         includeTags: selection.showTags,
         includeNote: selection.showNote,
+        includeVerse: selection.showVerse,
       );
     } catch (e) {
       debugPrint('分享记录文字失败：$e');
@@ -319,6 +335,7 @@ class _RecordDetailPageState extends State<RecordDetailPage> {
         eventName: _eventForShare(selection.showEvent),
         includeTags: selection.showTags,
         includeNote: selection.showNote,
+        includeVerse: selection.showVerse,
       );
     } catch (e) {
       debugPrint('分享记录图片失败：$e');
@@ -339,6 +356,7 @@ class _RecordDetailPageState extends State<RecordDetailPage> {
         eventName: _eventForShare(selection.showEvent),
         includeTags: selection.showTags,
         includeNote: selection.showNote,
+        includeVerse: selection.showVerse,
       );
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -365,6 +383,7 @@ class _RecordDetailPageState extends State<RecordDetailPage> {
             eventName: _eventForShare(selection.showEvent),
             includeTags: selection.showTags,
             includeNote: selection.showNote,
+            includeVerse: selection.showVerse,
           ),
         ),
       );
@@ -661,12 +680,14 @@ enum _ShareAction { image, save, text, copy }
 class _ShareSelection {
   const _ShareSelection({
     required this.action,
+    required this.showVerse,
     required this.showEvent,
     required this.showTags,
     required this.showNote,
   });
 
   final _ShareAction action;
+  final bool showVerse;
   final bool showEvent;
   final bool showTags;
   final bool showNote;

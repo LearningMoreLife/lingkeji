@@ -69,6 +69,7 @@ class RecordShare {
   }
 
   /// 分享的纯文本：只列真正有内容的字段，空备注不出现。
+  /// [includeVerse] 为真且课文存在时，按原书顺序带上全部分区（偈语、签诗、卦辞等）。
   static String buildText(
     LessonRecord record, {
     required DivinationPack pack,
@@ -76,6 +77,7 @@ class RecordShare {
     String eventName = '',
     bool includeTags = true,
     bool includeNote = true,
+    bool includeVerse = true,
   }) {
     final String event = _eventLabel(eventName);
     final String question = record.question.trim();
@@ -92,6 +94,17 @@ class RecordShare {
       buffer.writeln('等第：${lesson.grade}');
       final String? pattern = lessonPatternText(pack, lesson);
       if (pattern != null) buffer.writeln('卦象：$pattern');
+      if (includeVerse && lesson.sections.isNotEmpty) {
+        for (final LessonSection section in lesson.sections) {
+          buffer
+            ..writeln()
+            ..writeln('${section.title}：');
+          for (final String line in section.lines) {
+            buffer.writeln(line);
+          }
+        }
+        buffer.writeln();
+      }
     }
     buffer.writeln('应验：${record.verification.label}');
     if (event.isNotEmpty) {
@@ -143,6 +156,7 @@ class RecordShare {
     String eventName = '',
     bool includeTags = true,
     bool includeNote = true,
+    bool includeVerse = true,
   }) async {
     await SharePlus.instance.share(
       ShareParams(
@@ -153,6 +167,7 @@ class RecordShare {
           eventName: eventName,
           includeTags: includeTags,
           includeNote: includeNote,
+          includeVerse: includeVerse,
         ),
         subject: '灵课记录',
       ),
@@ -166,6 +181,7 @@ class RecordShare {
     String eventName = '',
     bool includeTags = true,
     bool includeNote = true,
+    bool includeVerse = true,
   }) async {
     final Uint8List bytes = await buildImage(
       record,
@@ -174,6 +190,7 @@ class RecordShare {
       eventName: eventName,
       includeTags: includeTags,
       includeNote: includeNote,
+      includeVerse: includeVerse,
     );
     final String name = fileName(record);
     await SharePlus.instance.share(
@@ -195,6 +212,7 @@ class RecordShare {
     String eventName = '',
     bool includeTags = true,
     bool includeNote = true,
+    bool includeVerse = true,
   }) async {
     final Uint8List bytes = await buildImage(
       record,
@@ -203,6 +221,7 @@ class RecordShare {
       eventName: eventName,
       includeTags: includeTags,
       includeNote: includeNote,
+      includeVerse: includeVerse,
     );
     await ImageSaver.save(bytes, name: fileName(record, extension: ''));
   }
@@ -298,10 +317,29 @@ class RecordShare {
   static const double _sealSize = 195;
   static const double _sealFontSize = 84;
 
+  // 经文卡：按原书顺序放下该课的全部分区（偈语、签诗、卦辞等）。
+  static const double _verseTitleGap = 10;
+  static const double _verseHeadGap = 14;
+  static const double _verseHeadSize = 36;
+  static const double _verseHeadBarWidth = 8;
+  static const double _verseHeadBarHeight = 34;
+  static const double _verseHeadBarGap = 14;
+  static const double _verseLineGap = 4;
+  static const double _verseParaGap = 8;
+  static const double _versePanelPadV = 26;
+  static const double _verseBlockGap = 26;
+  static const double _verseChantSize = 50;
+  static const double _verseChantSpacing = 8;
+  static const double _verseChantHeight = 1.75;
+  static const double _verseProseSize = 38;
+  static const double _verseProseHeight = 1.85;
+
   /// 画一张记录卡片，返回 PNG 字节。
   ///
   /// 顺序：时间 → 所问事项 → 求问结果（课目、等第、应验、课种、卦象）→
-  /// 相关信息（事件、标签）→ 备注。
+  /// 经文（偈语、签诗、卦辞等全部原典分区）→ 相关信息（事件、标签）→ 备注。
+  /// 全篇太长、超过设备可画高度时，先把经文按行截到放得下，再截所问和备注，
+  /// 底部注明「只画到这里」。
   static Future<Uint8List> buildImage(
     LessonRecord record, {
     required DivinationPack pack,
@@ -309,6 +347,7 @@ class RecordShare {
     String eventName = '',
     bool includeTags = true,
     bool includeNote = true,
+    bool includeVerse = true,
   }) async {
     final bool hasQuestion = record.question.trim().isNotEmpty;
     final String question = hasQuestion ? record.question.trim() : '（未填写所问事项）';
@@ -323,6 +362,8 @@ class RecordShare {
         includeTags ? record.tags : const <RecordTag>[];
     final bool hasInfo = event.isNotEmpty || tags.isNotEmpty;
     final Color statusColor = _statusColor(record.verification);
+    final bool hasVerse =
+        includeVerse && lesson != null && lesson.sections.isNotEmpty;
 
     const double questionInset = 32;
     const double statusDot = 20;
@@ -463,6 +504,18 @@ class RecordShare {
       maxLines: 2,
       height: 1.4,
     );
+    final TextPainter verseTitlePainter = _textPainter(
+      '经文',
+      fontSize: _sectionSize,
+      weight: FontWeight.w700,
+    );
+    _VerseCardLayout verseLayout = hasVerse
+        ? _layoutVerseCard(lesson, packAccent)
+        : const _VerseCardLayout(<_VerseBlockLayout>[], 0, false);
+    final double verseCardFixed =
+        _cardPad * 2 + verseTitlePainter.height + _verseTitleGap;
+    double verseCardHeight =
+        hasVerse ? verseCardFixed + verseLayout.contentHeight : 0;
 
     final _TagLayout tagLayout = tags.isEmpty
         ? const _TagLayout(<List<_TagChip>>[], 0)
@@ -520,6 +573,7 @@ class RecordShare {
         questionCardFixed +
         _cardGap +
         resultCardHeight +
+        (hasVerse ? _cardGap + verseCardHeight : 0) +
         (hasInfo ? _cardGap + infoCardHeight : 0) +
         (hasNote ? _cardGap + noteCardFixed : 0) +
         _cardGap +
@@ -535,22 +589,51 @@ class RecordShare {
     const double noticeGap = 24;
     bool truncated = false;
     if (height > _maxImageHeight) {
+      const double noticeReserve = noticeGap + 8;
+      final double noticeHeight = noticeReserve + noticePainter.height;
+      // 先把经文内容抽出来单独分配：卡片留白和「经文」标题算固定部分。
+      final double baseFixed =
+          fixedHeight - (hasVerse ? verseLayout.contentHeight : 0);
       final double available = math.max(
         0,
-        _maxImageHeight -
-            fixedHeight -
-            noticeGap -
-            noticePainter.height -
-            8,
+        _maxImageHeight - baseFixed - noticeHeight,
       );
-      final double questionBudget = hasNote ? available * 0.6 : available;
-      final int? questionLines = questionPainter.height <= questionBudget
-          ? null
-          : _linesThatFit(questionPainter, questionBudget);
-      final double questionUsed =
-          questionLines == null ? questionPainter.height : questionBudget;
-      final double noteBudget = available - questionUsed;
-      final int? noteLines = !hasNote || notePainter.height <= noteBudget
+      final double questionLine = questionPainter.preferredLineHeight;
+      final double noteLine = hasNote ? notePainter.preferredLineHeight : 0;
+      final double questionMin =
+          math.min(questionPainter.height, questionLine);
+      final double noteMin = hasNote ? math.min(notePainter.height, noteLine) : 0;
+
+      // 1. 经文尽量全画，只给所问和备注各留一行保底。
+      bool verseCut = false;
+      if (hasVerse) {
+        final double verseBudget =
+            math.max(0, available - questionMin - noteMin);
+        if (verseLayout.contentHeight > verseBudget + 0.01) {
+          final _VerseCardLayout cut = _layoutVerseCard(
+            lesson,
+            packAccent,
+            maxContentHeight: verseBudget,
+          );
+          _disposeVerseLayout(verseLayout);
+          verseLayout = cut;
+          verseCardHeight = verseCardFixed + cut.contentHeight;
+          verseCut = cut.truncated;
+        }
+      }
+
+      // 2. 剩下的高度按 6:4 分给所问事项和备注（各自不超过全文）。
+      final double remaining =
+          math.max(0, available - verseLayout.contentHeight);
+      final double extra = math.max(0, remaining - questionMin - noteMin);
+      final double questionBudget =
+          hasNote ? questionMin + extra * 0.6 : remaining;
+      final double noteBudget = hasNote ? noteMin + extra * 0.4 : 0;
+      final int? questionLines =
+          questionPainter.height <= questionBudget + 0.01
+              ? null
+              : _linesThatFit(questionPainter, questionBudget);
+      final int? noteLines = !hasNote || notePainter.height <= noteBudget + 0.01
           ? null
           : _linesThatFit(notePainter, noteBudget);
 
@@ -579,11 +662,12 @@ class RecordShare {
         notePainter.dispose();
         notePainter = capped;
       }
-      truncated = questionLines != null || noteLines != null;
-      height = fixedHeight +
+      truncated = verseCut || questionLines != null || noteLines != null;
+      height = baseFixed +
+          verseLayout.contentHeight +
           questionPainter.height +
           (hasNote ? notePainter.height : 0) +
-          (truncated ? noticeGap + noticePainter.height : 0);
+          (truncated ? noticeHeight : 0);
     }
 
     final ui.PictureRecorder recorder = ui.PictureRecorder();
@@ -727,6 +811,71 @@ class RecordShare {
 
     y += resultCardHeight + _cardGap;
 
+    // 经文卡：全部分区按原书顺序排下来，韵文居中以衬线大字呈现。
+    if (hasVerse) {
+      final Rect verseCard =
+          Rect.fromLTWH(_pad, y, _contentWidth, verseCardHeight);
+      _paintCard(canvas, verseCard);
+      verseTitlePainter.paint(canvas, Offset(questionLeft, y + _cardPad));
+      double blockY = y + _cardPad + verseTitlePainter.height + _verseTitleGap;
+      for (int i = 0; i < verseLayout.blocks.length; i++) {
+        final _VerseBlockLayout block = verseLayout.blocks[i];
+        if (i > 0) blockY += _verseBlockGap;
+        final double headHeight =
+            math.max(block.titlePainter.height, _verseHeadBarHeight);
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromLTWH(
+              questionLeft,
+              blockY + (headHeight - _verseHeadBarHeight) / 2,
+              _verseHeadBarWidth,
+              _verseHeadBarHeight,
+            ),
+            const Radius.circular(4),
+          ),
+          Paint()..color = packAccent,
+        );
+        block.titlePainter.paint(
+          canvas,
+          Offset(
+            questionLeft + _verseHeadBarWidth + _verseHeadBarGap,
+            blockY + (headHeight - block.titlePainter.height) / 2,
+          ),
+        );
+        double lineY = blockY + headHeight + _verseHeadGap;
+        if (block.chant) {
+          final double bodyHeight =
+              block.height - headHeight - _verseHeadGap;
+          canvas.drawRRect(
+            RRect.fromRectAndRadius(
+              Rect.fromLTWH(questionLeft, lineY, _inner, bodyHeight),
+              const Radius.circular(28),
+            ),
+            Paint()..color = packAccent.withValues(alpha: 0.07),
+          );
+          lineY += _versePanelPadV;
+          for (int li = 0; li < block.linePainters.length; li++) {
+            final TextPainter painter = block.linePainters[li];
+            if (li > 0) lineY += block.lineGap;
+            painter.paint(
+              canvas,
+              Offset(questionLeft + (_inner - painter.width) / 2, lineY),
+            );
+            lineY += painter.height;
+          }
+        } else {
+          for (int li = 0; li < block.linePainters.length; li++) {
+            final TextPainter painter = block.linePainters[li];
+            if (li > 0) lineY += block.lineGap;
+            painter.paint(canvas, Offset(questionLeft, lineY));
+            lineY += painter.height;
+          }
+        }
+        blockY += block.height;
+      }
+      y += verseCardHeight + _cardGap;
+    }
+
     // 相关信息：所属事件 / 标签。
     if (hasInfo) {
       final Rect infoCard =
@@ -809,6 +958,11 @@ class RecordShare {
         tagsLabelPainter,
         noteTitlePainter,
         notePainter,
+        verseTitlePainter,
+        for (final _VerseBlockLayout block in verseLayout.blocks) ...<TextPainter>[
+          block.titlePainter,
+          ...block.linePainters,
+        ],
         footerPainter,
         noticePainter,
       ],
@@ -1215,6 +1369,164 @@ class RecordShare {
     return lines < 1 ? 1 : lines;
   }
 
+  /// 经文里按韵文排的小节：标题带「偈」或「诗」，和详情页的规则一致。
+  static bool _isChantSection(LessonSection section) {
+    final String title = section.title;
+    return title.contains('偈') || title.contains('诗');
+  }
+
+  /// 排全部经文小节：标题 + 正文。
+  ///
+  /// [maxContentHeight] 为空表示全画；否则尽量塞进这个高度，
+  /// 放不下的尾部直接丢掉并把 truncated 置真。
+  static _VerseCardLayout _layoutVerseCard(
+    Lesson lesson,
+    Color accent, {
+    double? maxContentHeight,
+  }) {
+    final List<_VerseBlockLayout> blocks = <_VerseBlockLayout>[];
+    double used = 0;
+    bool truncated = false;
+    for (final LessonSection section in lesson.sections) {
+      final bool chant = _isChantSection(section);
+      final TextPainter headPainter = _textPainter(
+        section.title,
+        fontSize: _verseHeadSize,
+        weight: FontWeight.w700,
+      );
+      final double headHeight =
+          math.max(headPainter.height, _verseHeadBarHeight);
+      final double blockGap = blocks.isEmpty ? 0 : _verseBlockGap;
+      final double linesStart = used + blockGap + headHeight + _verseHeadGap;
+
+      final List<TextPainter> linePainters = <TextPainter>[];
+      double linesHeight = 0;
+      bool blockCut = false;
+      for (final String line in section.lines) {
+        final double gap = linePainters.isEmpty
+            ? 0
+            : (chant ? _verseLineGap : _verseParaGap);
+        final bool firstInCard = blocks.isEmpty && linePainters.isEmpty;
+        if (chant) {
+          final TextPainter painter = _serifTextPainter(
+            line,
+            fontSize: _verseChantSize,
+            weight: FontWeight.w600,
+            color: accent,
+            letterSpacing: _verseChantSpacing,
+            height: _verseChantHeight,
+          );
+          final double nextLines = linesHeight + gap + painter.height;
+          final double prospective =
+              linesStart + nextLines + _versePanelPadV * 2;
+          if (maxContentHeight != null &&
+              !firstInCard &&
+              prospective > maxContentHeight + 0.01) {
+            painter.dispose();
+            blockCut = true;
+            break;
+          }
+          linePainters.add(painter);
+          linesHeight = nextLines;
+        } else {
+          final TextPainter painter = _textPainter(
+            line,
+            fontSize: _verseProseSize,
+            color: _body,
+            maxWidth: _inner,
+            maxLines: null,
+            height: _verseProseHeight,
+          );
+          final double nextLines = linesHeight + gap + painter.height;
+          final double prospective = linesStart + nextLines;
+          if (maxContentHeight != null &&
+              !firstInCard &&
+              prospective > maxContentHeight + 0.01) {
+            final double room =
+                maxContentHeight - (linesStart + linesHeight + gap);
+            final int linesFit = room <= 0
+                ? 0
+                : (room / painter.preferredLineHeight).floor();
+            painter.dispose();
+            if (linesFit >= 1) {
+              final TextPainter partial = _textPainter(
+                line,
+                fontSize: _verseProseSize,
+                color: _body,
+                maxWidth: _inner,
+                maxLines: linesFit,
+                height: _verseProseHeight,
+              );
+              linePainters.add(partial);
+              linesHeight += gap + partial.height;
+            }
+            blockCut = true;
+            break;
+          }
+          linePainters.add(painter);
+          linesHeight = nextLines;
+        }
+      }
+
+      if (linePainters.isEmpty) {
+        headPainter.dispose();
+        truncated = true;
+        break;
+      }
+      final double bodyHeight =
+          chant ? linesHeight + _versePanelPadV * 2 : linesHeight;
+      final double blockHeight = headHeight + _verseHeadGap + bodyHeight;
+      blocks.add(_VerseBlockLayout(
+        chant: chant,
+        titlePainter: headPainter,
+        linePainters: linePainters,
+        lineGap: chant ? _verseLineGap : _verseParaGap,
+        height: blockHeight,
+      ));
+      used += blockGap + blockHeight;
+      if (blockCut) {
+        truncated = true;
+        break;
+      }
+    }
+    return _VerseCardLayout(blocks, used, truncated);
+  }
+
+  static void _disposeVerseLayout(_VerseCardLayout layout) {
+    for (final _VerseBlockLayout block in layout.blocks) {
+      block.titlePainter.dispose();
+      for (final TextPainter painter in block.linePainters) {
+        painter.dispose();
+      }
+    }
+  }
+
+  /// 韵文（偈语、签诗）用衬线字体单行居中。
+  static TextPainter _serifTextPainter(
+    String text, {
+    required double fontSize,
+    FontWeight weight = FontWeight.w600,
+    Color color = _ink,
+    double letterSpacing = 0,
+    double height = 1.2,
+  }) {
+    return TextPainter(
+      text: TextSpan(
+        text: text,
+        style: TextStyle(
+          fontFamily: 'serif',
+          fontSize: fontSize,
+          fontWeight: weight,
+          color: color,
+          height: height,
+          letterSpacing: letterSpacing,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+      maxLines: 1,
+    )..layout();
+  }
+
   /// 一排文字不许压到另一栏：实在放不下就把字号等比缩一点，不截断。
   static TextPainter _fitTextPainter(
     String text, {
@@ -1427,4 +1739,32 @@ class _TagLayout {
 
   final List<List<_TagChip>> rows;
   final double height;
+}
+
+/// 经文卡里的一节：标题和已经排好的正文行。
+class _VerseBlockLayout {
+  const _VerseBlockLayout({
+    required this.chant,
+    required this.titlePainter,
+    required this.linePainters,
+    required this.lineGap,
+    required this.height,
+  });
+
+  final bool chant;
+  final TextPainter titlePainter;
+  final List<TextPainter> linePainters;
+  final double lineGap;
+
+  /// 标题 + 正文的总高（韵文含面板上下留白）。
+  final double height;
+}
+
+/// 经文卡的排版结果：[contentHeight] 只算卡内小节，不含卡片留白和「经文」标题。
+class _VerseCardLayout {
+  const _VerseCardLayout(this.blocks, this.contentHeight, this.truncated);
+
+  final List<_VerseBlockLayout> blocks;
+  final double contentHeight;
+  final bool truncated;
 }

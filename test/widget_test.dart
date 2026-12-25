@@ -1371,27 +1371,39 @@ void main() {
       expect(find.text('分享为纯文本'), findsOneWidget);
       expect(find.text('复制文字'), findsOneWidget);
       for (final String key in <String>[
+        'record-share-show-verse',
         'record-share-show-event',
         'record-share-show-tags',
         'record-share-show-note',
       ]) {
         expect(find.byKey(ValueKey<String>(key)), findsOneWidget);
       }
+      expect(
+        tester
+            .widget<FilterChip>(
+              find.byKey(const ValueKey<String>('record-share-show-verse')),
+            )
+            .selected,
+        isTrue,
+      );
 
       await tapKey(tester, 'record-share-copy');
       expect(copied, contains('所问事项：最近的工作变动能否顺利？'));
       expect(copied, contains('课目：第二十课 · 得禄卦'));
+      expect(copied, contains('偈语：\n高明居禄位'));
+      expect(copied, contains('释卦词：'));
       expect(copied, contains('应验：应验'));
       expect(copied, contains('事件：换工作'));
       expect(copied, contains('标签：工作、焦虑'));
       expect(copied, contains('备注：有一点焦虑，等下周再看。'));
       expect(find.text('已复制灵课记录'), findsOneWidget);
 
-      // 关掉三项后复制：事件、标签和备注都不再出现
+      // 关掉四项后复制：经文、事件、标签和备注都不再出现
       await tester.pump(const Duration(seconds: 5));
       await tester.pumpAndSettle();
       await tapKey(tester, 'record-share');
       for (final String key in <String>[
+        'record-share-show-verse',
         'record-share-show-event',
         'record-share-show-tags',
         'record-share-show-note',
@@ -1403,6 +1415,9 @@ void main() {
       );
       await tester.pumpAndSettle();
       await tapKey(tester, 'record-share-copy');
+      expect(copied, isNot(contains('偈语：')));
+      expect(copied, isNot(contains('高明居禄位')));
+      expect(copied, isNot(contains('释卦词')));
       expect(copied, isNot(contains('事件：')));
       expect(copied, isNot(contains('标签：')));
       expect(copied, isNot(contains('备注：')));
@@ -1410,7 +1425,7 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('没有事件、标签和备注时分享面板对应选项置灰', (
+    testWidgets('没有事件、标签和备注时分享面板对应选项置灰，经文仍可选', (
       WidgetTester tester,
     ) async {
       final InMemoryRecordStore store = InMemoryRecordStore(<LessonRecord>[
@@ -1430,6 +1445,12 @@ void main() {
         expect(chip.onSelected, isNull);
         expect(chip.selected, isFalse);
       }
+      final FilterChip verse =
+          tester.widget<FilterChip>(
+            find.byKey(const ValueKey<String>('record-share-show-verse')),
+          );
+      expect(verse.onSelected, isNotNull);
+      expect(verse.selected, isTrue);
     });
 
     testWidgets('多选分享面板统计所选条数，可切换顺序和包含内容', (
