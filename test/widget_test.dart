@@ -1189,7 +1189,7 @@ void main() {
       expect(
         find.descendant(
           of: find.byKey(const ValueKey<String>('direct-match')),
-          matching: find.textContaining('官事祇可和'),
+          matching: find.textContaining('官事只可和'),
         ),
         findsOneWidget,
       );

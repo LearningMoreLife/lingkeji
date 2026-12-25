@@ -96,7 +96,7 @@ void main() {
 
     expect(lingyan.byId(17)!.verse[1], '官事只可和');
     expect(huazang.byId(17)!.verse[1], '官事只可和');
-    expect(honghuashe.byId(17)!.verse[1], '官事祇可和');
+    expect(honghuashe.byId(17)!.verse[1], '官事只可和');
 
     expect(lingyan.byId(22)!.explanation[3], '炉香蒸处紫烟生。眷属安然吉庆。');
     expect(honghuashe.byId(22)!.explanation[3], '炉香爇处紫烟生。眷属安然吉庆。');
@@ -132,7 +132,7 @@ void main() {
     );
     expect(catalog.guanyinEditionId, kGuanyinHonghuasheEditionId);
     expect(catalog.repoFor(kGuanyinPackId).byId(11)!.name, '百达卦');
-    expect(catalog.repoFor(kGuanyinPackId).byId(17)!.verse[1], '官事祇可和');
+    expect(catalog.repoFor(kGuanyinPackId).byId(17)!.verse[1], '官事只可和');
     expect(catalog.packOf(kGuanyinPackId).id, kGuanyinPackId);
     expect(catalog.packOf(kGuanyinPackId).sourceLabel, contains('弘化社'));
     expect(catalog.packs.first.id, kGuanyinPackId);
@@ -157,7 +157,7 @@ void main() {
     // 原 catalog 不被改动
     expect(catalog.guanyinEditionId, kGuanyinHonghuasheEditionId);
     expect(catalog.repoFor(kGuanyinPackId).byId(11)!.name, '百达卦');
-    expect(catalog.repoFor(kGuanyinPackId).byId(17)!.verse[1], '官事祇可和');
+    expect(catalog.repoFor(kGuanyinPackId).byId(17)!.verse[1], '官事只可和');
 
     // 切回默认与未知值都回退弘化社版
     expect(
@@ -166,7 +166,7 @@ void main() {
     );
     final PackCatalog fallback = huazang.withGuanyinEdition('bad');
     expect(fallback.guanyinEditionId, kGuanyinHonghuasheEditionId);
-    expect(fallback.repoFor(kGuanyinPackId).byId(17)!.verse[1], '官事祇可和');
+    expect(fallback.repoFor(kGuanyinPackId).byId(17)!.verse[1], '官事只可和');
 
     // 加载时直接指定灵岩山版 / 华藏版 / 未知值
     final PackCatalog loadedLingyan = await PackCatalog.load(
